@@ -60,7 +60,8 @@ with side_col:
          '<div class="guide"><span class="n">2</span><b>알고 싶은 것을 하나씩 묻기</b>'
          '<div class="ex">내일 온도 → "내일 새벽 몇 도까지 떨어져?"<br>'
          '지금 상태 → 습도·CO2 숫자를 함께 "습도 95%, CO2 900"<br>'
-         '관리 방법 → "야간 적정 온도와 보온 방법 알려줘"</div></div>',
+         '관리 방법 → "야간 적정 온도와 보온 방법 알려줘"<br>'
+         '딸기·파프리카 → "딸기 겨울 밤 적정 온도 알려줘"</div></div>',
          '<div class="guide"><span class="n">3</span><b>답변 아래에서 근거 확인</b>'
          '<div class="ex">"사용한 도구"와 출처에서 AI가 무엇을 보고 답했는지 볼 수 있어요.</div></div>',
          '<div class="guide note">온도 예측은 오이·방울토마토·완숙토마토만 가능해요. '
