@@ -158,7 +158,6 @@ def run_tests() -> None:
         "test_api.py",
         "app_pages/home.py",
         "app_pages/forecast.py",
-        "app_pages/monitor.py",
         "app_pages/chat.py",
     ]:
         py_compile.compile(str(PROJECT_ROOT / rel), doraise=True)

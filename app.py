@@ -2,10 +2,9 @@
 FarmPAGO(팜파고) - Streamlit 웹 앱 (진입 파일)
 실행: streamlit run app.py
 
-구성: 상단 메뉴(st.navigation)로 4개 페이지를 오감. 로고를 누르면 홈으로 돌아감.
+구성: 상단 메뉴(st.navigation)로 3개 페이지를 오감. 로고를 누르면 홈으로 돌아감.
   app_pages/home.py      홈 (서비스 소개 · 실측 데이터 · 성능 검증)
   app_pages/forecast.py  온실 예보 (직접 입력 / AI 자동 예보 → 리포트)
-  app_pages/monitor.py   실측 모니터링 (실제 농가 7일 기록 재생)
   app_pages/chat.py      AI 상담 (Function Calling 챗봇)
 공통 함수·상수는 ui_common.py
 """
@@ -135,7 +134,7 @@ div[data-testid="stChatMessage"] {background:transparent; padding:10px 4px;}
 """, unsafe_allow_html=True)
 
 # ─────────────────────────────────────────
-# 상단 메뉴 (어느 페이지에서든 홈·예보·모니터링·상담으로 이동)
+# 상단 메뉴 (어느 페이지에서든 홈·예보·상담으로 이동)
 # ─────────────────────────────────────────
 page = st.navigation(
     [
@@ -143,8 +142,6 @@ page = st.navigation(
                 help='서비스 소개, 실측 데이터, 작동 방식, 모델 성능 검증 결과를 봅니다.'),
         st.Page('app_pages/forecast.py', title='온실 예보', icon=':material/thermostat:',
                 help='내일 날씨로 새벽·한낮의 온실 내부 온도와 위험 등급을 예측합니다.'),
-        st.Page('app_pages/monitor.py', title='실측 기록', icon=':material/show_chart:',
-                help='공공데이터에 저장된 실제 농가 7일 기록을 재생합니다 (실시간 아님).'),
         st.Page('app_pages/chat.py', title='AI 상담', icon=':material/forum:',
                 help='AI가 예측·진단 도구를 스스로 골라 호출하는 상담 챗봇입니다.'),
     ],
