@@ -138,7 +138,7 @@ def predict_inside_temp(crop, outside_temp, solar_radiation, wind_speed):
         'reference_basis': '실제 농가 밤 기록' if is_night else '실제 농가 전체 기록',
         'baseline': round(base, 1),
         'contributions': {k: round(v, 2) for k, v in grouped.items()},
-        'model_note': f"실제 스마트팜 {META['metrics']['total_farms']}곳 실측 기반, "
+        'model_note': f"경기도 실제 스마트팜 {META['metrics']['total_farms']}곳 실측 기반, "
                       f"처음 보는 농가 기준 평균 오차 ±{META['metrics']['mae']}℃",
         # 기록이 적은 혹한 구간은 예측이 실제보다 덜 떨어질 수 있음을 정직하게 알림
         'caution': (f"영하 10℃ 이하는 학습 기록이 적은 구간(밤 {META.get('low_temp_night_rows', '-')}행)이라 "

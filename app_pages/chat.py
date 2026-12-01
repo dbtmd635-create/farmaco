@@ -78,7 +78,9 @@ with chat_col:
         with st.chat_message('assistant', avatar=AVATAR['assistant']):
             st.markdown('안녕하세요, **FarmPAGO AI 코치**입니다. '
                         '지역과 작물을 알려 주시면 내일 날씨를 찾아 '
-                        '온실 안 온도를 예측해 드리고, 지금 습도·CO2 값을 알려 주시면 평소와 다른지 확인해 드려요.')
+                        '온실 안 온도를 예측해 드리고, 지금 습도·CO2 값을 알려 주시면 평소와 다른지 확인해 드려요.\n\n'
+                        '- **온도 예측·이상 진단:** 오이 · 방울토마토 · 완숙토마토\n'
+                        '- **재배 매뉴얼 상담:** 오이 · 토마토 · 딸기 · 파프리카 (농촌진흥청)')
         for m in st.session_state.messages:
             with st.chat_message(m['role'], avatar=AVATAR[m['role']]):
                 st.markdown(m['content'].replace('~', r'\~'))
