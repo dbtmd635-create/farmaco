@@ -128,6 +128,135 @@ def headline(report):
     return f'내일은 평소 범위예요 (새벽 {nv}℃ · 한낮 {dv}℃)'
 
 
+# ─────────────────────────────────────────
+# 농촌진흥청 재배 매뉴얼(농업기술길잡이) 적정 온도 — docs/ 의 PDF를 직접 읽고 옮긴 값, 쪽 = 책에 인쇄된 쪽
+#   오이(107): 24쪽 생육적온 낮 22~28℃·밤 15~18℃, 5℃ 이하 생육 중지, 0℃ 이하 얼어 죽음, 35℃ 이상 고온장해
+#              88쪽 겨울 밤 13℃ 기준, 해 진 뒤 4~5시간은 15~16℃ / 143쪽 낮 28℃ 넘지 않게
+#   토마토(106): 80쪽 오전 25~28℃·오후 23~25℃, 30℃ 넘지 않게, 밤 15~17℃, 15℃ 이하 생육 급감, 10℃ 이하 생육 정지,
+#              밤 초반 양분 이동(전류) 13~15℃ / 89쪽 방울토마토 생육 적온은 일반 토마토와 거의 같음
+# ─────────────────────────────────────────
+MANUAL_TEMPS = {
+    '오이': {'night': (15, 18), 'day': (22, 28), 'book': '농진청 오이 매뉴얼',
+             'pages': '24·88·143쪽', 'evening': '15~16℃', 'evening_page': '88쪽',
+             'cold': [(0, '얼어 죽을 수 있는 온도', '24쪽'), (5, '생육이 멈추는 온도', '24쪽')],
+             'night_tip': '겨울 밤은 13℃를 기준으로 관리 (88쪽)', 'day_max': '28℃를 넘지 않게 (143쪽)',
+             'night_hot': '밤에도 온실이 따뜻하면 충분히 환기 (143쪽)'},
+    '토마토': {'night': (15, 17), 'day': (23, 28), 'book': '농진청 토마토 매뉴얼',
+               'pages': '80·89쪽', 'evening': '13~15℃', 'evening_page': '80쪽',
+               'cold': [(10, '생육이 멈추는 온도', '80쪽')],
+               'night_tip': '15℃ 아래면 생육이 크게 떨어져요 (80쪽)', 'day_max': '30℃를 넘지 않게 (80쪽)',
+               'night_hot': '밤낮 온도가 너무 높으면 생육이 나빠져요 (80쪽)'},
+}
+
+
+def manual_temps(crop):
+    return MANUAL_TEMPS['오이' if crop == '오이' else '토마토']
+
+
+def _tone(v, lo, hi):
+    """적정 범위 대비 색: 낮음 파랑 / 적정 초록 / 높음 빨강"""
+    return '#3b6ea5' if v < lo else '#c26a1b' if v > hi else '#1f4d2b'
+
+
+def thermo_panel(report):
+    """바깥 온도계 2개 + 온실 안 온도계 2개(매뉴얼 적정 범위 띠)를 그린 계기판 (SVG)"""
+    mt = manual_temps(report['crop'])
+    out_n, out_d = report['inputs']['최저기온'], report['inputs']['최고기온']
+    in_n, in_d = report['night']['predicted_inside_temp'], report['day']['predicted_inside_temp']
+    y = lambda v: 340 - (max(-10, min(40, v)) + 10) * 5.2          # -10℃ → 340, 40℃ → 80
+
+    def meter(x, v, label, color, band=None):
+        s = ''
+        if band:
+            lo, hi = band
+            s += (f'<rect x="{x - 40}" y="{y(hi)}" width="80" height="{y(lo) - y(hi)}" rx="4" fill="#2f8a4a" opacity=".22"/>'
+                  f'<line x1="{x - 40}" x2="{x + 40}" y1="{y(hi)}" y2="{y(hi)}" stroke="#2f8a4a" stroke-dasharray="4 3"/>'
+                  f'<line x1="{x - 40}" x2="{x + 40}" y1="{y(lo)}" y2="{y(lo)}" stroke="#2f8a4a" stroke-dasharray="4 3"/>'
+                  f'<text x="{x + 48}" y="{(y(hi) + y(lo)) / 2 + 5}" font-size="14" fill="#1f4d2b" font-weight="700">'
+                  f'적정 {lo}~{hi}℃</text>')
+        s = (f'<rect x="{x - 12}" y="70" width="24" height="290" rx="12" fill="#fff" stroke="#cfd5c8" stroke-width="1.5"/>'
+             + s +
+             f'<rect x="{x - 6}" y="{y(v)}" width="12" height="{364 - y(v)}" rx="6" fill="{color}"/>'
+             f'<circle cx="{x}" cy="372" r="21" fill="{color}" stroke="#fff" stroke-width="3"/>'
+             f'<text x="{x}" y="60" text-anchor="middle" font-size="28" font-weight="700" fill="{color}">{v}℃</text>'
+             f'<text x="{x}" y="420" text-anchor="middle" font-size="15" fill="#3a3c37" font-weight="600">{label}</text>')
+        return s
+
+    ticks = ''.join(f'<line x1="50" x2="58" y1="{y(t)}" y2="{y(t)}" stroke="#b9bcb3"/>'
+                    f'<text x="46" y="{y(t) + 4}" text-anchor="end" font-size="12" fill="#8b8e86">{t}℃</text>'
+                    for t in (-10, 0, 10, 20, 30, 40))
+    gray = '#8b8e86'
+    svg = (
+        '<svg viewBox="0 0 1000 440" width="100%" role="img" aria-label="바깥과 온실 안 예측 온도 계기판" '
+        'style="font-family:\'Pretendard Variable\',Pretendard,sans-serif">'
+        '<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8eef5"/>'
+        '<stop offset="1" stop-color="#f6f7f3"/></linearGradient>'
+        '<linearGradient id="gh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef5ec"/>'
+        '<stop offset="1" stop-color="#e3eedf"/></linearGradient>'
+        '<filter id="sh" x="-5%" y="-5%" width="110%" height="120%"><feDropShadow dx="0" dy="6" stdDeviation="8" '
+        'flood-color="#1f4d2b" flood-opacity=".12"/></filter></defs>'
+        '<rect x="0" y="0" width="1000" height="440" rx="14" fill="url(#sky)"/>'
+        f'{ticks}'
+        '<text x="205" y="24" text-anchor="middle" font-size="14" fill="#5f625c" font-weight="700">바깥 (내일 예보)</text>'
+        # 온실: 둥근 지붕 + 기둥 (입체감용 그림자)
+        '<path d="M430 400 L430 150 Q430 76 680 76 Q930 76 930 150 L930 400 Z" fill="url(#gh)" stroke="#9fb89a" '
+        'stroke-width="2" filter="url(#sh)"/>'
+        '<path d="M430 150 Q680 126 930 150" fill="none" stroke="#c9d8c4" stroke-width="1.5"/>'
+        '<text x="680" y="24" text-anchor="middle" font-size="14" fill="#1f4d2b" font-weight="700">'
+        f'온실 안 (모델 예측 · 초록 띠 = {mt["book"]} 적정 온도)</text>'
+        '<path d="M345 230 L400 230" stroke="#9fb89a" stroke-width="2.5" stroke-dasharray="5 5"/>'
+        '<path d="M398 222 L412 230 L398 238 Z" fill="#9fb89a"/>'
+        + meter(140, out_n, '바깥 새벽', gray) + meter(270, out_d, '바깥 한낮', gray)
+        + meter(545, in_n, '온실 새벽', _tone(in_n, *mt['night']), mt['night'])
+        + meter(770, in_d, '온실 한낮', _tone(in_d, *mt['day']), mt['day'])
+        + '</svg>')
+    st.markdown(f'<div class="thermo">{svg}</div>', unsafe_allow_html=True)
+
+
+def action_timeline(report):
+    """시간 순서 할 일 카드 4장: 해 지기 전 → 해 진 뒤 → 새벽 → 한낮 (숫자는 예측값과 매뉴얼 값만 사용)"""
+    crop = report['crop']
+    mt = manual_temps(crop)
+    nv, dv = report['night']['predicted_inside_temp'], report['day']['predicted_inside_temp']
+    (n_lo, n_hi), (d_lo, d_hi) = mt['night'], mt['day']
+    blue, green, red, orange = '#3b6ea5', '#1f4d2b', '#b23a2b', '#c26a1b'
+
+    if nv < n_lo:
+        c1 = (blue, '보온커튼 닫기 · 난방기 점검', f'새벽에 {nv}℃까지 내려가요. 적정 밤 온도 {n_lo}~{n_hi}℃보다 {n_lo - nv:.1f}℃ 낮아요.')
+    elif nv > n_hi:
+        c1 = (orange, '보온은 가볍게', f'새벽 {nv}℃로 적정 밤 온도({n_lo}~{n_hi}℃)보다 {nv - n_hi:.1f}℃ 높아요.')
+    else:
+        c1 = (green, '평소대로 커튼 운영', f'새벽 {nv}℃로 적정 밤 온도({n_lo}~{n_hi}℃) 안이에요.')
+    c2 = ('#5f625c', f'온실 {mt["evening"]} 유지',
+          f'낮에 만든 양분이 열매·뿌리로 옮겨 가는 시간이에요 ({mt["evening_page"]}).')
+    danger = next(((t, why, pg) for t, why, pg in mt['cold'] if nv <= t), None)
+    if danger:
+        c3 = (red, '난방 가동 필수', f'{nv}℃는 {danger[0]}℃ 이하, {danger[1]}예요 ({danger[2]}).')
+    elif nv < n_lo:
+        c3 = (blue, f'최저 {nv}℃ · 적정보다 낮음', mt['night_tip'] + '.')
+    elif nv > n_hi:
+        c3 = (orange, f'최저 {nv}℃ · 적정보다 높음', mt['night_hot'] + '.')
+    else:
+        c3 = (green, f'최저 {nv}℃ · 적정', '가장 추운 시간에도 적정 범위예요.')
+    if dv > d_hi:
+        c4 = (orange, '환기 · 차광', f'한낮 {dv}℃로 적정 낮 온도({d_lo}~{d_hi}℃)보다 높아요. {mt["day_max"]}.')
+    elif dv < d_lo:
+        c4 = (blue, '보온 유지 · 환기는 짧게', f'한낮도 {dv}℃로 적정 낮 온도({d_lo}~{d_hi}℃)보다 낮아요.')
+    else:
+        c4 = (green, '적정 · 환기로 유지', f'한낮 {dv}℃로 적정 범위({d_lo}~{d_hi}℃)예요. {mt["day_max"]}.')
+
+    cards = [('wb_twilight', '오늘 해 지기 전', c1), ('bedtime', '해 진 뒤 4~5시간', c2),
+             ('ac_unit', '내일 새벽 · 가장 추운 때', c3), ('light_mode', '내일 한낮 · 가장 더운 때', c4)]
+    body = ''.join(
+        f'<div class="act" style="--c:{color}"><div class="act-top"><span class="material-symbols-rounded act-ic">{icon}</span>'
+        f'<span class="act-when">{when}</span></div><div class="act-do">{do}</div><div class="act-why">{why}</div></div>'
+        for icon, when, (color, do, why) in cards)
+    note = '방울토마토 적정 온도는 일반 토마토와 거의 같아요 (89쪽). ' if crop == '방울토마토' else ''
+    html('<div class="act-head">시간대별 할 일</div><div class="acts">', body, '</div>',
+         f'<div class="act-src">{note}적정 온도 출처: {mt["book"]} (농업기술길잡이) {mt["pages"]} · '
+         '예측 온도는 평균적인 경기도 스마트팜 기준이라 난방·보온 설정에 따라 달라질 수 있어요.</div>')
+
+
 @st.fragment
 def what_if(report):
     """결과를 본 뒤 기온·바람만 바꿔 새벽 예측을 바로 다시 계산 (이 칸만 다시 실행되어 빠름)"""
@@ -190,7 +319,7 @@ def _detail_section(badge, title, summary, key):
         summary = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', summary)  # HTML 상자 안에서는 마크다운 굵게가 안 먹음
         st.markdown(f'<div style="font-size:15px; line-height:1.6; margin:2px 0 4px;">{summary}</div>',
                     unsafe_allow_html=True)
-        on = st.toggle('자세히 보기', key=key)
+        on = st.toggle('자세히 보기', value=True, key=key)
     return box, on
 
 
@@ -206,7 +335,8 @@ def _share_below(hist, value):
     return below / sum(counts) * 100
 
 
-def render_report(report):
+def render_report(report, after_summary=None):
+    """결과 화면. after_summary: 결론·계기판·할 일 바로 다음에 그릴 내용(예: AI 코멘트)을 그리는 함수"""
     crop, night, day = report['crop'], report['night'], report['day']
     stats = META['crop_stats'][crop]
     inside = stats['온도_내부']                          # 낮 비교 기준: 실제 농가 전체 기록
@@ -226,6 +356,12 @@ def render_report(report):
                 f'{text}</div></div>', unsafe_allow_html=True)
     if night.get('caution'):
         st.warning(night['caution'])
+
+    # ── 온도 계기판 + 시간대별 할 일 (결론 바로 아래)
+    thermo_panel(report)
+    action_timeline(report)
+    if after_summary:
+        after_summary()
 
     # ── 예측값 (평균 절대 오차 ±MAE를 참고 구간으로 병기)
     st.markdown(':green-badge[모델 예측] 랜덤포레스트가 예측한 값입니다. 표시된 ±평균 오차(MAE)는 오차 크기를 참고하기 위한 보조 구간이며, 실제 온실은 난방·보온 설정에 따라 더 달라질 수 있어요.')

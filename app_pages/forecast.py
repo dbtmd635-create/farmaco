@@ -137,9 +137,13 @@ else:
         st.session_state.agent_out = None
         st.rerun()
     out = st.session_state.get('agent_out')
-    if out:
+
+    def show_ai_comment():
+        """AI 자동 예보일 때만: AI가 웹에서 찾은 예보와 코멘트 (결론·계기판·할 일 다음에 표시)"""
+        if not out:
+            return
         with st.container(border=True):
-            st.markdown('### AI 코멘트 :orange-badge[AI 생성 · 날씨는 웹 검색 결과]')
+            st.markdown('##### AI 코멘트 :orange-badge[AI 생성 · 날씨는 웹 검색 결과]')
             st.markdown(out['text'].replace('~', r'\~'))
             if out['sources']:
                 st.caption('출처: ' + ' · '.join(f"[{s['title'] or s['url']}]({s['url']})" if s['url'] else s['title']
@@ -147,8 +151,11 @@ else:
             with st.expander('AI가 호출한 도구 보기 (Function Calling 로그)'):
                 for log in out['tool_logs']:
                     st.code(f"{log['name']}({json.dumps(log['args'], ensure_ascii=False)})", language='python')
+
+    if not st.session_state.report:
+        show_ai_comment()   # 차트를 못 만든 경우에도 AI 답변은 보여 줌
     if st.session_state.report:
-        cases = render_report(st.session_state.report)
+        cases = render_report(st.session_state.report, after_summary=show_ai_comment)
 
         # ── 위험 상황별 농진청 재배 매뉴얼 대응 안내 연결 (file_search)
         from agent import build_risk_manual_prompt, run_agent
@@ -205,7 +212,7 @@ else:
                 st.download_button('PDF로 저장', data=pdf, file_name=f"FarmPAGO_예보리포트_{st.session_state.report['crop']}.pdf",
                                    mime='application/pdf', type='primary', icon=':material/download:', key='pdf_save')
                 # 저장 전에 내용을 확인할 수 있도록 같은 PDF를 화면에서 미리보기 (st.pdf → streamlit-pdf 패키지 필요)
-                if st.toggle('미리보기', value=True, key='pdf_preview'):
+                if st.toggle('PDF 미리보기', value=False, key='pdf_preview'):   # 처음엔 닫힘, 켜면 열림
                     try:
                         st.pdf(pdf, height=720)
                     except Exception as e:  # streamlit-pdf 미설치 등 → 저장 기능은 그대로 쓸 수 있게
