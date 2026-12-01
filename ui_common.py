@@ -6,6 +6,7 @@ import os
 import json
 from pathlib import Path
 import pandas as pd
+import re
 import streamlit as st
 import plotly.graph_objects as go
 from dotenv import load_dotenv
@@ -163,6 +164,30 @@ def similar_cases(crop, outside_temp, solar):
             'median': float(q[0.5]), 'p25': float(q[0.25]), 'p75': float(q[0.75])}
 
 
+def _detail_section(badge, title, summary, key):
+    """테두리 상자 + 제목 + 한 줄 요약(항상 보임) + '자세히 보기' 토글. (상자, 토글 켜짐 여부)를 돌려준다."""
+    box = st.container(border=True)
+    with box:
+        st.markdown(f'{badge} **{title}**'.strip())
+        summary = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', summary)  # HTML 상자 안에서는 마크다운 굵게가 안 먹음
+        st.markdown(f'<div style="font-size:15px; line-height:1.6; margin:2px 0 4px;">{summary}</div>',
+                    unsafe_allow_html=True)
+        on = st.toggle('자세히 보기', key=key)
+    return box, on
+
+
+def _share_below(hist, value):
+    """히스토그램(counts, edges)에서 value보다 낮은 기록의 비율(%)"""
+    counts, edges = hist['counts'], hist['edges']
+    below = 0.0
+    for c, lo, hi in zip(counts, edges[:-1], edges[1:]):
+        if value >= hi:
+            below += c
+        elif value > lo:
+            below += c * (value - lo) / (hi - lo)
+    return below / sum(counts) * 100
+
+
 def render_report(report):
     crop, night, day = report['crop'], report['night'], report['day']
     stats = META['crop_stats'][crop]
@@ -193,63 +218,109 @@ def render_report(report):
     # ── 날씨가 바뀌면? (결과 화면에서 바로 다시 계산)
     what_if(report)
 
-    # ── 실측 근거: 비슷한 날씨였던 실제 농가 기록 (예측이 아니라 실제 값)
-    with st.container(border=True):
-        st.markdown(':blue-badge[실측 기록] **비슷한 날씨였던 실제 농가는 몇 도였나**')
-        for key, label, t in [('night', '새벽', report['inputs']['최저기온']), ('day', '한낮', report['inputs']['최고기온'])]:
-            cs = cases[key]
-            if cs['n'] >= 10:
-                st.markdown(f"- **{label}** (외부 {t}℃ ±1℃): 실제 {crop} 농가 내부 온도 중앙값 **{cs['median']}℃** "
-                            f"(보통 {cs['p25']}~{cs['p75']}℃ · 기록 {cs['n']:,}건 · 농가 {cs['farms']}곳)")
-            else:
-                st.markdown(f"- **{label}** (외부 {t}℃): 비슷한 실제 기록이 {cs['n']}건뿐이라 비교하지 않습니다.")
-        st.caption('경기도 스마트팜 농가 수집 데이터(공공데이터포털)에서 같은 작물·비슷한 외부 조건의 실제 기록을 찾은 결과입니다.')
+    # ── 아래 4개 부분: 한 줄 요약은 항상 보이고, '자세히 보기' 토글을 켜면 그래프·읽는 법이 펼쳐짐
+    key = f'rep_{crop}'
+    preds = {'night': night['predicted_inside_temp'], 'day': day['predicted_inside_temp']}
 
-    # ── 차트 3개: 위험도 게이지 / 예측 근거 / 분포 속 위치
+    # ① 실측 근거: 비슷한 날씨였던 실제 농가 기록 (예측이 아니라 실제 값)
+    parts = []
+    for k, label in [('night', '새벽'), ('day', '한낮')]:
+        cs = cases[k]
+        if cs['n'] >= 10:
+            gap = cs['median'] - preds[k]
+            parts.append(f"{label} **{cs['median']}℃** (예측 {preds[k]}℃보다 {abs(gap):.1f}℃ {'높음' if gap >= 0 else '낮음'})")
+    summary = (f"비슷한 날씨였던 실제 {crop} 농가는 " + ', '.join(parts) + '이었어요.') if parts else \
+        '비슷한 날씨의 실제 기록이 적어 비교하지 않았어요.'
+    box, on = _detail_section(':blue-badge[실측 기록]', '비슷한 날씨였던 실제 농가는 몇 도였나', summary, f'{key}_cases')
+    if on:
+        with box:
+            for k, label, t in [('night', '새벽', report['inputs']['최저기온']), ('day', '한낮', report['inputs']['최고기온'])]:
+                cs = cases[k]
+                if cs['n'] >= 10:
+                    st.markdown(f"- **{label}** (외부 {t}℃ ±1℃): 실제 {crop} 농가 내부 온도 중앙값 **{cs['median']}℃** "
+                                f"(보통 {cs['p25']}~{cs['p75']}℃ · 기록 {cs['n']:,}건 · 농가 {cs['farms']}곳)")
+                else:
+                    st.markdown(f"- **{label}** (외부 {t}℃): 비슷한 실제 기록이 {cs['n']}건뿐이라 비교하지 않습니다.")
+            st.caption('**읽는 법** · 중앙값 = 기록을 줄 세웠을 때 한가운데 값, "보통" = 가운데 절반(25~75%)이 들어가는 범위. '
+                       '경기도 스마트팜 농가 수집 데이터(공공데이터포털)에서 같은 작물·비슷한 외부 조건의 실제 기록을 찾은 결과입니다.')
+
     col1, col2 = st.columns(2)
+    # ② 새벽 위험도 게이지
     with col1:
-        st.markdown('##### 새벽 내부 온도 위험도')
-        desc(f'{crop} 실제 스마트팜 {stats["farms"]}곳의 밤 내부 온도 분포와 비교합니다. 초록 구간이 평소 범위예요.')
-        fig = go.Figure(go.Indicator(
-            mode='gauge+number+delta', value=night['predicted_inside_temp'],
-            number={'suffix': '℃', 'font': {'family': 'Malgun Gothic, Apple SD Gothic Neo, sans-serif'}},
-            delta={'reference': inside_n['p50'], 'suffix': '℃',
-                   'decreasing': {'color': '#3b6ea5'}, 'increasing': {'color': '#b23a2b'},
-                   'font': {'family': 'Malgun Gothic, Apple SD Gothic Neo, sans-serif'}},
-            gauge={'axis': {'range': [0, 40]},
-                   'bar': {'color': COLORS[night['level']]},
-                   'steps': [{'range': [0, inside_n['p5']], 'color': 'rgba(59,110,165,0.30)'},
-                             {'range': [inside_n['p5'], inside_n['p25']], 'color': 'rgba(59,110,165,0.15)'},
-                             {'range': [inside_n['p25'], inside_n['p75']], 'color': 'rgba(31,77,43,0.18)'},
-                             {'range': [inside_n['p75'], inside_n['p95']], 'color': 'rgba(194,106,27,0.18)'},
-                             {'range': [inside_n['p95'], 40], 'color': 'rgba(178,58,43,0.20)'}]}))
-        fig.update_layout(height=280, margin=dict(t=20, b=10, l=30, r=30))
-        st.plotly_chart(fig, width='stretch')
+        v, p50 = night['predicted_inside_temp'], inside_n['p50']
+        gap = v - p50
+        summary = (f"새벽 **{v}℃**는 {crop} 농가 밤 평소(가운데 값 {p50}℃)보다 **{abs(gap):.1f}℃ "
+                   f"{'낮아요' if gap < 0 else '높아요'}** → <span style='color:{COLORS[night['level']]};"
+                   f"font-weight:700'>{night['level']}</span>")
+        box, on = _detail_section('', '새벽 내부 온도 위험도', summary, f'{key}_gauge')
+        if on:
+            with box:
+                fig = go.Figure(go.Indicator(
+                    mode='gauge+number+delta', value=v,
+                    number={'suffix': '℃', 'font': {'family': 'Malgun Gothic, Apple SD Gothic Neo, sans-serif'}},
+                    delta={'reference': p50, 'suffix': '℃',
+                           'decreasing': {'color': '#3b6ea5'}, 'increasing': {'color': '#b23a2b'},
+                           'font': {'family': 'Malgun Gothic, Apple SD Gothic Neo, sans-serif'}},
+                    gauge={'axis': {'range': [0, 40]},
+                           'bar': {'color': COLORS[night['level']]},
+                           'steps': [{'range': [0, inside_n['p5']], 'color': 'rgba(59,110,165,0.30)'},
+                                     {'range': [inside_n['p5'], inside_n['p25']], 'color': 'rgba(59,110,165,0.15)'},
+                                     {'range': [inside_n['p25'], inside_n['p75']], 'color': 'rgba(31,77,43,0.18)'},
+                                     {'range': [inside_n['p75'], inside_n['p95']], 'color': 'rgba(194,106,27,0.18)'},
+                                     {'range': [inside_n['p95'], 40], 'color': 'rgba(178,58,43,0.20)'}]}))
+                fig.update_layout(height=260, margin=dict(t=20, b=10, l=30, r=30))
+                st.plotly_chart(fig, width='stretch', key=f'{key}_gauge_fig')
+                st.markdown(
+                    f"| 색 구간 | 새벽 내부 온도 | 뜻 |\n|---|---|---|\n"
+                    f"| 진한 파랑 | {inside_n['p5']}℃ 미만 | 매우 추움 (농가 밤 기록 하위 5%) |\n"
+                    f"| 연한 파랑 | {inside_n['p5']}~{inside_n['p25']}℃ | 평소보다 추운 편 |\n"
+                    f"| 초록 | {inside_n['p25']}~{inside_n['p75']}℃ | 평소 범위 |\n"
+                    f"| 주황 | {inside_n['p75']}~{inside_n['p95']}℃ | 평소보다 따뜻한 편 |\n"
+                    f"| 빨강 | {inside_n['p95']}℃ 초과 | 매우 따뜻함 (상위 5%) |")
+                st.caption(f'**읽는 법** · 큰 숫자 = 새벽 예측 온도, 아래 ▼▲ 숫자 = 평소 가운데 값({p50}℃)과의 차이. '
+                           f'{crop} 실제 스마트팜 {stats["farms"]}곳의 밤 기록과 비교했어요.')
 
+    # ③ 새벽 예측 근거 (요인별 기여)
     with col2:
-        st.markdown('##### 새벽 예측은 어떻게 나왔나')
-        desc('평소 평균에서 시작해 요인별로 온도를 얼마나 올리고 내렸는지 분해했어요.')
         contrib = night['contributions']
-        fig = go.Figure(go.Waterfall(
-            measure=['absolute'] + ['relative'] * len(contrib) + ['total'],
-            x=['평소 평균'] + list(contrib.keys()) + ['예측'],
-            y=[night['baseline']] + list(contrib.values()) + [0],
-            text=[f"{night['baseline']}℃"] + [f'{v:+.1f}' for v in contrib.values()] + [f"{night['predicted_inside_temp']}℃"],
-            textposition='outside',
-            increasing={'marker': {'color': '#c26a1b'}}, decreasing={'marker': {'color': '#3b6ea5'}},
-            totals={'marker': {'color': '#1f4d2b'}}))
-        fig.update_layout(height=280, yaxis_title='℃', margin=dict(t=10, b=10))
-        st.plotly_chart(fig, width='stretch')
+        top, top_v = max(contrib.items(), key=lambda kv: abs(kv[1]))
+        summary = (f"평소 평균 {night['baseline']}℃에서 시작해 <b>{top}</b>의 영향이 가장 커요 "
+                   f"(<b>{top_v:+.1f}℃</b> {'내림' if top_v < 0 else '올림'}) → 새벽 {night['predicted_inside_temp']}℃")
+        box, on = _detail_section('', '새벽 예측은 어떻게 나왔나', summary, f'{key}_contrib')
+        if on:
+            with box:
+                fig = go.Figure(go.Waterfall(
+                    measure=['absolute'] + ['relative'] * len(contrib) + ['total'],
+                    x=['평소 평균'] + list(contrib.keys()) + ['예측'],
+                    y=[night['baseline']] + list(contrib.values()) + [0],
+                    text=[f"{night['baseline']}℃"] + [f'{c:+.1f}' for c in contrib.values()]
+                         + [f"{night['predicted_inside_temp']}℃"],
+                    textposition='outside',
+                    increasing={'marker': {'color': '#c26a1b'}}, decreasing={'marker': {'color': '#3b6ea5'}},
+                    totals={'marker': {'color': '#1f4d2b'}}))
+                fig.update_layout(height=260, yaxis_title='℃', margin=dict(t=10, b=10))
+                st.plotly_chart(fig, width='stretch', key=f'{key}_contrib_fig')
+                st.markdown('\n'.join(f"- **{name}** {c:+.1f}℃ ({'온도를 내림' if c < 0 else '온도를 올림'})"
+                                      for name, c in sorted(contrib.items(), key=lambda kv: -abs(kv[1]))))
+                st.caption('**읽는 법** · 맨 왼쪽 초록 막대 = 실제 농가 평균, 파랑 = 온도를 내린 요인, 주황 = 올린 요인, '
+                           '맨 오른쪽 = 최종 예측. 막대 길이가 길수록 영향이 커요.')
 
-    st.markdown(f'##### {crop} 농가 내부 온도 분포 속 내일 예측 위치')
-    desc('실제 농가 기록 전체의 내부 온도 분포입니다. 세로선이 내일 예측값이에요.')
+    # ④ 분포 속 위치
     h = stats['inside_hist']
-    centers = [(x + y) / 2 for x, y in zip(h['edges'][:-1], h['edges'][1:])]
-    fig = go.Figure(go.Bar(x=centers, y=h['counts'], marker_color='#c9cec2', name='실제 농가 기록'))
-    fig.add_vline(x=night['predicted_inside_temp'], line_color='#1d4e89', line_width=3, annotation_text='새벽 예측')
-    fig.add_vline(x=day['predicted_inside_temp'], line_color='#b23a2b', line_width=3, annotation_text='한낮 예측')
-    fig.update_layout(height=260, xaxis_title='내부 온도(℃)', yaxis_title='기록 수', margin=dict(t=20, b=10))
-    st.plotly_chart(fig, width='stretch')
+    share = {k: _share_below(h, preds[k]) for k in preds}
+    summary = (f"실제 {crop} 농가 기록 {sum(h['counts']):,}건과 비교하면 새벽 예측은 **아래에서 {share['night']:.0f}%**, "
+               f"한낮 예측은 **아래에서 {share['day']:.0f}%** 위치예요.")
+    box, on = _detail_section('', f'{crop} 농가 내부 온도 분포 속 내일 예측 위치', summary, f'{key}_hist')
+    if on:
+        with box:
+            centers = [(x + y) / 2 for x, y in zip(h['edges'][:-1], h['edges'][1:])]
+            fig = go.Figure(go.Bar(x=centers, y=h['counts'], marker_color='#c9cec2', name='실제 농가 기록'))
+            fig.add_vline(x=preds['night'], line_color='#1d4e89', line_width=3, annotation_text='새벽 예측')
+            fig.add_vline(x=preds['day'], line_color='#b23a2b', line_width=3, annotation_text='한낮 예측')
+            fig.update_layout(height=260, xaxis_title='내부 온도(℃)', yaxis_title='기록 수', margin=dict(t=20, b=10))
+            st.plotly_chart(fig, width='stretch', key=f'{key}_hist_fig')
+            st.caption('**읽는 법** · 회색 막대 = 그 온도였던 실제 기록 수 (높을수록 흔한 온도), 세로선 = 내일 예측. '
+                       '"아래에서 10%"면 실제 기록 100번 중 10번만 그보다 추웠다는 뜻이에요.')
 
     # 이상 탐지 결과
     if report.get('anomaly'):
