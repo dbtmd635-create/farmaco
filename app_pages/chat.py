@@ -56,7 +56,9 @@ with side_col:
          # 사용 설명서: 추천 질문 버튼 대신 '어떻게 물으면 되는지'를 짧게 안내
          '<div class="side-label" style="margin-top:22px">사용 설명서</div>',
          '<div class="guide"><span class="n">1</span><b>작물과 지역을 함께 적기</b>'
-         '<div class="ex">예) 평택 오이, 안성 방울토마토</div></div>',
+         '<div class="ex">예) 평택 오이, 안성 방울토마토<br>'
+         '온도 예측: <b>오이 · 방울토마토 · 완숙토마토</b> (실제 농가 데이터로 학습)<br>'
+         '매뉴얼 상담: 위 3개 + <b>딸기 · 파프리카</b></div></div>',
          '<div class="guide"><span class="n">2</span><b>알고 싶은 것을 하나씩 묻기</b>'
          '<div class="ex">내일 온도 → "내일 새벽 몇 도까지 떨어져?"<br>'
          '지금 상태 → 습도·CO2 숫자를 함께 "습도 95%, CO2 900"<br>'
@@ -64,9 +66,7 @@ with side_col:
          '딸기·파프리카 → "딸기 겨울 밤 적정 온도 알려줘"</div></div>',
          '<div class="guide"><span class="n">3</span><b>답변 아래에서 근거 확인</b>'
          '<div class="ex">"사용한 도구"와 출처에서 AI가 무엇을 보고 답했는지 볼 수 있어요.</div></div>',
-         '<div class="guide note">온도 예측은 오이·방울토마토·완숙토마토만 가능해요. '
-         '딸기·파프리카는 바깥 날씨 기록이 없어 매뉴얼 상담만 지원합니다. '
-         '예측은 경기도 실제 농가 평균 기준이라 난방 설정에 따라 달라질 수 있어요.</div></div>')
+         '<div class="guide note">예측은 경기도 실제 농가 평균 기준이라 난방 설정에 따라 달라질 수 있어요.</div></div>')
     if st.session_state.messages and st.button('대화 초기화', width='stretch', key='chat_reset'):
         st.session_state.messages = []
         st.session_state.prev_id = None
