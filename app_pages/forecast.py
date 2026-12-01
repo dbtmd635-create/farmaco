@@ -3,7 +3,8 @@ import json
 import streamlit as st
 
 from tools import CROPS
-from ui_common import (has_valid_api_key, has_valid_vector_store, SKY_SOLAR, page_header, desc, step_bar, html, build_report, render_report, make_persona)
+from ui_common import (has_valid_api_key, has_valid_vector_store, SKY_SOLAR, MANUAL_ONLY, crop_photo, page_header, desc,
+                       step_bar, html, build_report, render_report, make_persona)
 
 HAS_KEY = has_valid_api_key()
 HAS_VS = has_valid_vector_store()
@@ -66,6 +67,11 @@ if st.session_state.step == 1:
                     st.session_state.params = dict(region=region_clean, crop=crop_ai)
                     st.rerun()
     with info_col:
+        # 지금 고른 작물 사진 (선택을 바꾸면 바로 바뀜)
+        sel = crop_ai if mode == 'AI 자동 예보' else crop
+        html(f'<div class="crop-hero"><img src="{crop_photo(sel)}" alt="{sel}">',
+             f'<div class="ch-cap"><div class="ch-name">{sel}</div>',
+             '<div class="ch-sub">내일 새벽·한낮 온실 온도를 예측해요</div></div></div>')
         st.markdown('##### 이렇게 분석합니다')
         st.markdown('- **새벽**: 최저기온, 일사량 0으로 내부 최저 온도 예측\n'
                     '- **한낮**: 최고기온과 하늘 상태별 일사량으로 내부 최고 온도 예측\n'
@@ -76,7 +82,7 @@ if st.session_state.step == 1:
         chips = lambda names, on: ''.join(f'<span class="chip{" on" if on else ""}">{n}</span>' for n in names)
         html('<div class="scope"><div class="scope-head">지원 작물</div>',
              f'<div class="scope-row"><span class="scope-label">온도 예측</span>{chips(CROPS, True)}</div>',
-             f'<div class="scope-row"><span class="scope-label">매뉴얼 상담만</span>{chips(["딸기", "파프리카"], False)}</div>',
+             f'<div class="scope-row"><span class="scope-label">매뉴얼 상담만</span>{chips(MANUAL_ONLY, False)}</div>',
              '<div class="scope-note">딸기·파프리카는 바깥 날씨가 함께 적힌 기록이 없어 온도 예측 대신 ',
              '<b>AI 상담</b>에서 농진청 매뉴얼 기준 관리법을 안내해요.</div></div>')
 

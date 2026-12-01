@@ -2,7 +2,7 @@
 import streamlit as st
 
 from build_vector_store import collect_manual_files
-from ui_common import has_valid_api_key, has_valid_vector_store, html, page_header
+from ui_common import CROP_PHOTOS, crop_photo, has_valid_api_key, has_valid_vector_store, html, page_header
 
 HAS_KEY = has_valid_api_key()
 MANUAL_COUNT = len(collect_manual_files())
@@ -58,7 +58,9 @@ with side_col:
          '<div class="guide"><span class="n">1</span><b>작물과 지역을 함께 적기</b>'
          '<div class="ex">예) 평택 오이, 안성 방울토마토<br>'
          '온도 예측: <b>오이 · 방울토마토 · 완숙토마토</b> (실제 농가 데이터로 학습)<br>'
-         '매뉴얼 상담: 위 3개 + <b>딸기 · 파프리카</b></div></div>',
+         '매뉴얼 상담: 위 3개 + <b>딸기 · 파프리카</b></div>',
+         '<div class="thumbs">' + ''.join(f'<span class="thumb"><img src="{crop_photo(c)}" alt="{c}">{c}</span>'
+                                          for c in CROP_PHOTOS) + '</div></div>',
          '<div class="guide"><span class="n">2</span><b>알고 싶은 것을 하나씩 묻기</b>'
          '<div class="ex">내일 온도 → "내일 새벽 몇 도까지 떨어져?"<br>'
          '지금 상태 → 습도·CO2 숫자를 함께 "습도 95%, CO2 900"<br>'

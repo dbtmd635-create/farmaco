@@ -86,6 +86,29 @@ table.perf {width:100%; border-collapse:collapse; border:none !important; border
              border-top:1px solid var(--line);}
 .scope-note b {color:var(--ink); font-weight:600;}
 
+/* 작물 사진: 홈 작물 카드 · 예보 선택 작물 · 결과 한 줄 · 상담 안내 */
+.crop-card {border:1px solid var(--line); border-radius:12px; overflow:hidden; background:var(--paper);
+            transition:transform .18s ease, box-shadow .18s ease;}
+.crop-card:hover {transform:translateY(-3px); box-shadow:0 10px 24px rgba(31,77,43,.12);}
+.crop-card img {width:100%; aspect-ratio:4/3; object-fit:cover; display:block;}
+.crop-card .cc-body {padding:12px 14px 12px;}
+.crop-card .cc-name {font-size:16px; font-weight:700; color:var(--ink);}
+.crop-card .cc-tag {display:inline-block; margin-top:6px; font-size:11.5px; font-weight:600; padding:2px 8px; border-radius:999px;}
+.cc-tag.on {background:var(--green); color:#fff;}
+.cc-tag.off {background:var(--tint); color:var(--green);}
+.crop-hero {position:relative; border-radius:12px; overflow:hidden; margin-bottom:18px;}
+.crop-hero img {width:100%; aspect-ratio:16/9; object-fit:cover; display:block;}
+.crop-hero .ch-cap {position:absolute; left:0; right:0; bottom:0; padding:28px 16px 12px; color:#fff;
+                    background:linear-gradient(transparent, rgba(0,0,0,.62));}
+.crop-hero .ch-name {font-size:22px; font-weight:700; letter-spacing:-0.4px;}
+.crop-hero .ch-sub {font-size:12.5px; opacity:.9; margin-top:2px;}
+.persona-row {display:flex; align-items:center; gap:20px;}
+.persona-img {width:112px; height:112px; border-radius:10px; object-fit:cover; flex-shrink:0;}
+.thumbs {display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;}
+.thumb {display:flex; align-items:center; gap:6px; font-size:12px; color:var(--sub);}
+.thumb img {width:30px; height:30px; border-radius:50%; object-fit:cover; border:1px solid var(--line);}
+.photo-credit {font-size:11px; color:var(--mute); margin-top:10px; line-height:1.6;}
+
 /* 내부 페이지 머리말 */
 .page-head {padding:22px 0 16px; border-bottom:1px solid var(--line); margin-bottom:20px;}
 .page-head h1 {font-size:26px !important; font-weight:700 !important; letter-spacing:-0.6px; margin:0 !important; padding:0 !important;}
@@ -129,6 +152,7 @@ div[data-testid="stChatMessage"] {background:transparent; padding:10px 4px;}
   .flow + .flow, .stat {border-left:none; padding-left:0;}
   .hero-title {font-size:32px !important;}
   .band {padding:28px 22px;}
+  .persona-row {flex-direction:column; align-items:flex-start;}
 }
 </style>
 """, unsafe_allow_html=True)

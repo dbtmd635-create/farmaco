@@ -3,7 +3,7 @@ import streamlit as st
 import plotly.graph_objects as go
 
 from tools import CROPS
-from ui_common import M, html, load_samples
+from ui_common import HAS_KEY, M, MANUAL_ONLY, PHOTO_CREDIT, crop_photo, html, load_samples
 
 # ── 히어로: 왼쪽 제목 / 오른쪽 설명 + 시작 버튼
 left, right = st.columns([1.15, 1], gap='large', vertical_alignment='bottom')
@@ -21,7 +21,32 @@ with right:
         if st.button('AI 상담', icon=':material/forum:', key='hero_chat'):
             st.switch_page('app_pages/chat.py')
 
+# ── 지원 작물 (사진 카드 → 누르면 그 작물로 바로 예보 / 상담)
+html('<div class="section" style="padding-top:40px"><div class="kicker">Crops</div>',
+     '<h2 class="sec-title">어떤 작물을 키우세요?</h2>',
+     '<p class="sec-text">오이·토마토는 <b>내일 온실 온도 예측</b>까지, 딸기·파프리카는 '
+     '<b>농촌진흥청 매뉴얼 상담</b>을 해 드려요.</p></div>')
+for col, crop in zip(st.columns(5, gap='small'), CROPS + MANUAL_ONLY):
+    with col:
+        can_predict = crop in CROPS
+        tag = '<span class="cc-tag on">온도 예측 + 상담</span>' if can_predict else '<span class="cc-tag off">매뉴얼 상담</span>'
+        html(f'<div class="crop-card"><img src="{crop_photo(crop)}" alt="{crop}">',
+             f'<div class="cc-body"><div class="cc-name">{crop}</div>{tag}</div></div>')
+        if can_predict:
+            if st.button('온실 예보 보기', key=f'home_crop_{crop}', width='stretch', icon=':material/thermostat:'):
+                # 예보 화면의 작물 선택을 미리 맞춰 두고 1단계부터 시작
+                st.session_state.m_crop = st.session_state.a_crop = crop
+                st.session_state.step = 1
+                st.switch_page('app_pages/forecast.py')
+        elif st.button('AI에게 물어보기', key=f'home_crop_{crop}', width='stretch', icon=':material/forum:',
+                       disabled=not HAS_KEY, help=None if HAS_KEY else '.env에 OPENAI_API_KEY를 넣으면 쓸 수 있어요.'):
+            st.session_state.pending_q = f'{crop} 온실의 겨울철 밤·낮 적정 온도와 관리 방법을 알려줘'
+            st.switch_page('app_pages/chat.py')
+html(f'<div class="photo-credit">{PHOTO_CREDIT}</div>')
+
 # ── 실제 농가 7일 실측 그래프 (스톡 사진 대신 우리 데이터)
+html('<div class="section" style="padding-top:48px"><div class="kicker">Real data</div>',
+     '<h2 class="sec-title">실제 오이 농가의 7일 기록</h2></div>')
 hero = load_samples()
 hero = hero[hero['품목'] == '오이'].reset_index(drop=True)
 fig = go.Figure()

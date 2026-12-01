@@ -47,6 +47,24 @@ COLORS = {'정상': '#1f4d2b', '주의(저온)': '#3b6ea5', '위험(저온)': '#
           '주의(고온)': '#c26a1b', '위험(고온)': '#b23a2b'}
 
 
+# 작물 사진 (Wikimedia Commons, 저작자·라이선스는 assets/crops/CREDITS.md)
+CROP_PHOTOS = {'오이': 'cucumber.jpg', '방울토마토': 'cherry_tomato.jpg', '완숙토마토': 'tomato.jpg',
+               '딸기': 'strawberry.jpg', '파프리카': 'paprika.jpg'}
+MANUAL_ONLY = ['딸기', '파프리카']   # 온도 예측 데이터가 없어 매뉴얼 상담만 하는 작물
+PHOTO_CREDIT = ('작물 사진: Wikimedia Commons · Forest and Kim Starr(CC BY 3.0), Leon Brooks(퍼블릭 도메인), '
+                'Mhmd.abdrzg(CC BY-SA 4.0), Alabama Extension(CC0), Nikodem Nijaki(CC BY-SA 3.0)')
+
+
+@st.cache_data
+def crop_photo(crop):
+    """작물 사진을 HTML <img>에 바로 넣을 수 있는 data URI로 반환 (파일이 없으면 빈 문자열)"""
+    import base64
+    path = PROJECT_ROOT / 'assets' / 'crops' / CROP_PHOTOS.get(crop, '')
+    if not path.is_file():
+        return ''
+    return 'data:image/jpeg;base64,' + base64.b64encode(path.read_bytes()).decode()
+
+
 def step_bar(step):
     names = ['1. 온실 정보 입력', '2. AI 정밀 분석', '3. 맞춤형 리포트 확인']
     html = '<div class="step-wrap">'
@@ -200,10 +218,12 @@ def render_report(report):
 
     # ── 한 줄 결론 + 할 일 (결과 화면에서 가장 먼저 보이는 곳)
     title, color, text = make_persona(report)
-    st.markdown(f'<div class="persona" style="border-color:{color}; background:{color}12;">'
-                f'<div style="font-size:13px; color:{color}; font-weight:600;">{title}</div>'
+    photo = crop_photo(crop)
+    img = f'<img class="persona-img" src="{photo}" alt="{crop}">' if photo else ''
+    st.markdown(f'<div class="persona persona-row" style="border-color:{color}; background:{color}12;">{img}<div>'
+                f'<div style="font-size:13px; color:{color}; font-weight:600;">{crop} · {title}</div>'
                 f'<div style="font-size:24px; font-weight:700; margin:4px 0 6px;">{headline(report)}</div>'
-                f'{text}</div>', unsafe_allow_html=True)
+                f'{text}</div></div>', unsafe_allow_html=True)
     if night.get('caution'):
         st.warning(night['caution'])
 
