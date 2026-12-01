@@ -3,6 +3,7 @@ import json
 import streamlit as st
 
 from tools import CROPS
+from advice import report_context
 from ui_common import (has_valid_api_key, has_valid_vector_store, SKY_SOLAR, MANUAL_ONLY, crop_photo, page_header, desc,
                        step_bar, html, build_report, render_report, make_persona)
 
@@ -173,9 +174,13 @@ else:
                          disabled=not (HAS_KEY and HAS_VS), key='risk_manual_btn'):
                 with st.spinner('농촌진흥청 재배 매뉴얼에서 위험 상황별 대응 방안을 찾고 있어요...'):
                     st.session_state.manual_guidance = run_agent(risk_q, max_rounds=3)
-            if b2.button('AI 상담에서 이어서 질문하기', width='stretch',
+            if b2.button('이 리포트로 AI 상담하기', width='stretch', icon=':material/forum:',
                          disabled=not HAS_KEY, key='risk_to_chat_btn'):
-                st.session_state.pending_q = risk_q
+                # 리포트 요약(예측·시간대별 할 일·매뉴얼 출처)을 상담에 연결 → 첫 질문 때 AI에게만 함께 전달
+                st.session_state.report_ctx = {
+                    'text': report_context(rep), 'sent': False,
+                    'label': f"{rep['crop']} · 새벽 {rep['night']['predicted_inside_temp']}℃ · 한낮 {rep['day']['predicted_inside_temp']}℃"}
+                st.session_state.pending_q = '이 예보 리포트 기준으로 오늘 밤부터 내일까지 무엇을 해야 하는지 농진청 재배 매뉴얼 근거와 함께 알려줘.'
                 st.switch_page('app_pages/chat.py')
             if not HAS_KEY:
                 st.caption('.env에 OPENAI_API_KEY와 VECTOR_STORE_ID를 설정하면 매뉴얼 기반 대응 안내를 바로 볼 수 있어요.')

@@ -111,6 +111,10 @@ table.perf {width:100%; border-collapse:collapse; border:none !important; border
 .thermo {margin:6px 0 18px; border-radius:14px; box-shadow:0 10px 28px rgba(31,77,43,.08);}
 .thermo svg {display:block;}
 .act-head {font-size:17px; font-weight:700; margin:4px 0 10px; letter-spacing:-0.3px;}
+.act-badge {font-size:11.5px; font-weight:600; color:var(--green); background:var(--tint); padding:3px 8px; border-radius:6px;
+             margin-left:8px; vertical-align:middle; letter-spacing:0;}
+.report-link {background:var(--tint); border-radius:10px; padding:10px 14px; font-size:13.5px; margin-bottom:10px;}
+.report-link b {color:var(--green);}
 .acts {display:grid; grid-template-columns:repeat(4,1fr); gap:12px;}
 .act {position:relative; background:var(--paper); border:1px solid var(--line); border-top:4px solid var(--c);
       border-radius:12px; padding:14px 16px 16px; box-shadow:0 6px 18px rgba(0,0,0,.05);
