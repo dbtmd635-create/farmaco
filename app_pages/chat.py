@@ -47,12 +47,7 @@ with side_col:
     html('<div class="side">',
          '<div class="side-label">Assistant</div>',
          '<div class="side-name">FarmPAGO AI 코치</div>',
-         f'<div class="side-status">{status}</div>',
-         '<div class="side-label" style="margin-top:22px">이렇게 답합니다</div>',
-         '<div class="cap"><b>온실 내부 온도 예측</b><span>랜덤포레스트 모델</span></div>',
-         '<div class="cap"><b>이상 환경 진단</b><span>IsolationForest 모델</span></div>',
-         '<div class="cap"><b>날씨 예보 검색</b><span>웹 검색</span></div>',
-         manual_cap,
+         f'<div class="side-status">{status}</div>',    #이렇게 답합니다 삭제 -26.12.01 임경호
          # 사용 설명서: 추천 질문 버튼 대신 '어떻게 물으면 되는지'를 짧게 안내
          '<div class="side-label" style="margin-top:22px">사용 설명서</div>',
          '<div class="guide"><span class="n">1</span><b>작물과 지역을 함께 적기</b>'
