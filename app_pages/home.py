@@ -43,18 +43,16 @@ html('<div class="stats">',
      f'<div class="stat"><div class="stat-num">{len(CROPS)}<small>종</small></div><div class="stat-label">{" · ".join(CROPS)}</div></div>',
      '</div>')
 
-# ── 서비스 3가지 (각 카드에서 해당 페이지로 이동)
+# ── 서비스 2가지 (각 카드에서 해당 페이지로 이동)
 html('<div class="section"><div class="kicker">Service</div>',
-     '<h2 class="sec-title">농가가 매일 확인할 세 가지 화면</h2></div>')
+     '<h2 class="sec-title">농가가 매일 확인할 두 가지 화면</h2></div>')
 SERVICES = [
     ('app_pages/forecast.py', '온실 예보', ':material/thermostat:',
      '최저·최고기온과 하늘 상태를 넣으면 새벽과 한낮의 내부 온도, 위험 등급, 해야 할 일을 알려 드립니다.'),
-    ('app_pages/monitor.py', '실측 기록', ':material/show_chart:',
-     '공공데이터에 저장된 실제 농가 7일 기록을 재생하고, 평소 패턴에서 벗어난 시점을 표시합니다.'),
     ('app_pages/chat.py', 'AI 상담', ':material/forum:',
      '질문하면 AI가 온도 예측 모델, 이상 환경 진단, 날씨 검색 중 필요한 것을 골라 근거와 함께 답합니다.'),
 ]
-for col, (path, title, icon, text) in zip(st.columns(3), SERVICES):
+for col, (path, title, icon, text) in zip(st.columns(2), SERVICES):
     with col.container(border=True, height='stretch'):
         st.markdown(f'##### {icon} {title}')
         st.caption(text)

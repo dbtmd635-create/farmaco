@@ -7,7 +7,7 @@
 ```
 farmaco/
 ├── data/smartfarm.csv        # 원본: 경기도_스마트팜 농가 수집 데이터 (공공데이터포털)
-├── data/sample_series.csv    # 모니터링 재생용 실제 농가 7일 기록 (train_models.py가 생성)
+├── data/sample_series.csv    # 홈 화면 그래프용 실제 농가 7일 기록 (train_models.py가 생성)
 ├── data/diag_extra.csv       # 딸기·파프리카 이상 환경 진단 검증용 데이터
 ├── data/region_2025_winter.csv # 타 지역 2025년 1~3월 기록 (impute_missing.py 실험 D에서만 사용)
 ├── docs/                     # file_search용 농촌진흥청 농업기술길잡이 PDF 4종 (토마토·오이·딸기·파프리카, 작물 태그가 있으면 질문 작물로 필터링)
@@ -31,7 +31,7 @@ farmaco/
 ├── pdf_report.py             # 예보 리포트 A4 PDF 생성 (reportlab + matplotlib)
 ├── app.py                    # Streamlit 진입 파일 (상단 메뉴 · 공통 스타일 · 푸터)
 ├── ui_common.py              # 화면 공통 함수 (리포트 차트, 모델 비교 로드, 헬퍼)
-├── app_pages/                # 페이지: home(홈) · forecast(온실 예보) · monitor(실측 기록) · chat(AI 상담)
+├── app_pages/                # 페이지: home(홈) · forecast(온실 예보) · chat(AI 상담)
 └── assets/logo.svg           # 로고 (누르면 홈으로 이동)
 ```
 
@@ -43,7 +43,7 @@ cp .env.example .env            # OPENAI_API_KEY 입력
 # (선택) docs/ 에 PDF 넣고 → python build_vector_store.py → 출력된 VECTOR_STORE_ID 를 .env 에 입력
 streamlit run app.py
 ```
-API 키가 없어도 **직접 입력 예보, 리포트, 실제 농가 모니터링**은 동작합니다.
+API 키가 없어도 **직접 입력 예보와 리포트**는 동작합니다.
 
 ## 요구사항 대응
 | 요구사항 | 구현 위치 |
@@ -52,7 +52,7 @@ API 키가 없어도 **직접 입력 예보, 리포트, 실제 농가 모니터�
 | web_search | `agent.py` `get_tools()` → 내일 날씨 예보 검색 |
 | file_search | `agent.py` `get_tools()` + `build_vector_store.py` + `app_pages/forecast.py` → `docs/` 농촌진흥청 농업기술길잡이 4종(토마토·오이·딸기·파프리카) · 작물 태그(`build_vector_store.py --tag-only`)가 있으면 질문 작물로 검색 필터링 · 위험 상황별 매뉴얼 대응 연결 |
 | ML 모델 커스텀 툴 | `tools.py` `predict_inside_temp`(RandomForest 회귀), `detect_anomaly`(IsolationForest) |
-| Streamlit UI | `app.py` 상단 메뉴 + `app_pages/` 홈 · 온실 예보 · 실측 모니터링 · AI 상담 |
+| Streamlit UI | `app.py` 상단 메뉴 + `app_pages/` 홈 · 온실 예보 · AI 상담 |
 
 ## 모델 성능
 `python compare_models.py` → `model/compare_results.json` (온도 예측용 175,237행 · 농가 36곳, 평가 농가 9곳)
@@ -72,8 +72,7 @@ API 키가 없어도 **직접 입력 예보, 리포트, 실제 농가 모니터�
 ## 시연 시나리오
 1. 직접 입력: 오이 / 기온 -5~6℃ / 맑음 → 새벽 '주의' 리포트 + 온실 페르소나
 2. AI 자동 예보: 지역 "평택", 방울토마토 → 웹 검색 → 툴 2회 호출 → 리포트 + 도구 호출 로그
-3. 실제 농가 모니터링: 방울토마토 7일 기록 재생 → 이상 구간 표시
-4. AI 상담: "지금 습도 95%, CO2 900인데 괜찮아?" → detect_anomaly 호출
+3. AI 상담: "지금 습도 95%, CO2 900인데 괜찮아?" → detect_anomaly 호출
 
 ## 수행일지용 문제해결 기록
 | 문제 | 원인 | 해결 |
