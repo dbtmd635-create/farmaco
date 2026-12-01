@@ -15,7 +15,8 @@ if 'messages' not in st.session_state:
     st.session_state.messages = []
     st.session_state.prev_id = None
 
-TOOL_NAMES = {'predict_inside_temp': '온도 예측 모델', 'detect_anomaly': '이상 환경 진단'}
+TOOL_NAMES = {'predict_inside_temp': '온도 예측 모델', 'detect_anomaly': '이상 환경 진단',
+              'compare_to_optimal': '매뉴얼 기준 비교', 'web_search': '날씨 검색', 'file_search': '재배 매뉴얼 검색'}
 EXAMPLES = ['평택 방울토마토인데 내일 한파 오면 온실 몇 도까지 떨어져?',
             '오이 온실인데 지금 습도 95%, CO2 900ppm이면 괜찮아?',
             '완숙토마토 겨울철 야간 적정 온도랑 보온 방법 알려줘',

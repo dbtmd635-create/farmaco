@@ -71,7 +71,8 @@ def run_tests() -> None:
     print(f"[PASS 03] 보안 입력 검증 통과 (비정상 입력 {len(bad_cases)}건 차단 + numpy 스칼라 정상 허용)")
 
     # 4. OpenAI JSON Schema strict: True + additionalProperties: False 규칙
-    assert len(tools.TOOL_SCHEMAS) == 2
+    # 도구가 늘어도(③ compare_to_optimal) 기존 ML 도구 2종은 반드시 있고, 모든 도구가 strict 규칙을 지켜야 함
+    assert {"predict_inside_temp", "detect_anomaly"} <= {s["name"] for s in tools.TOOL_SCHEMAS}
     for schema in tools.TOOL_SCHEMAS:
         assert schema["strict"] is True
         params = schema["parameters"]

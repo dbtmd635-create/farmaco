@@ -100,6 +100,14 @@ meta = {
     # 영하 10℃ 이하 밤 기록 수 (데이터가 적은 구간 경고 문구에 사용)
     'low_temp_night_rows': int(((temp_df['외부온도'] <= -10) & (temp_df['일사량_외부'] == 0)).sum()),
     'feature_importance': dict(zip(X_COLUMNS, model.feature_importances_.round(4).tolist())),
+    # 학습 데이터 범위 (양 끝 0.1% 극단값 제외): 이 범위를 벗어난 입력은 모델이 본 적 없는 값 → tools.py가 경고
+    'train_range': {
+        'temp_model': {c: [round(float(temp_df[c].quantile(0.001)), 1), round(float(temp_df[c].quantile(0.999)), 1)]
+                       for c in FEATURES},
+        'anomaly': {crop: {c: [round(float(s.quantile(0.001)), 1), round(float(s.quantile(0.999)), 1)]
+                           for c in ENV_COLS for s in [df.loc[df['품목'] == crop, ENV_COLS].dropna()[c]]}
+                    for crop in CROPS},
+    },
     'crop_stats': {},
 }
 for crop in CROPS:

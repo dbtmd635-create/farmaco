@@ -36,6 +36,26 @@ def collect_manual_files(docs_dir: Path = DOCS_DIR) -> list[Path]:
     )
 
 
+CROP_TAGS = ["오이", "토마토", "딸기", "파프리카"]  # 파일명에 들어 있는 작물 → 검색 필터용 태그
+
+
+def crop_of(filename: str) -> str:
+    """파일명으로 작물 태그 결정 (여러 작물을 다루는 병해충 정보 등은 '공통')"""
+    return next((c for c in CROP_TAGS if c in filename), "공통")
+
+
+def tag_files(client: OpenAI, vector_store_id: str) -> dict:
+    """벡터스토어의 각 파일에 attributes={'crop': 작물} 을 붙인다.
+    agent.py 가 질문 속 작물로 file_search 를 걸러서 다른 작물 매뉴얼이 근거로 섞이지 않게 함."""
+    tagged = {}
+    for vs_file in client.vector_stores.files.list(vector_store_id=vector_store_id, limit=100):
+        name = client.files.retrieve(vs_file.id).filename
+        client.vector_stores.files.update(vector_store_id=vector_store_id, file_id=vs_file.id,
+                                          attributes={"crop": crop_of(name), "filename": name})
+        tagged[name] = crop_of(name)
+    return tagged
+
+
 def build_vector_store(
     store_name: str = "FarmPAGO_재배매뉴얼",
     docs_dir: Path = DOCS_DIR,
@@ -73,6 +93,7 @@ def build_vector_store(
             s.close()
 
     print("      -> 업로드 상태:", batch.status, "/ 파일 수:", batch.file_counts)
+    print("      -> 작물 태그:", tag_files(client, vs.id))
 
     # 3단계: file_search 단독 검색 검증
     if run_smoke_test:
@@ -92,4 +113,11 @@ def build_vector_store(
 
 
 if __name__ == "__main__":
-    build_vector_store()
+    import sys
+
+    if "--tag-only" in sys.argv:
+        # 이미 만든 벡터스토어(.env 의 VECTOR_STORE_ID)에 작물 태그만 붙이기 (재업로드 없음)
+        load_dotenv(PROJECT_ROOT / ".env", override=True)
+        print("작물 태그:", tag_files(OpenAI(), os.environ["VECTOR_STORE_ID"].strip()))
+    else:
+        build_vector_store()

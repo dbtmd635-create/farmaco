@@ -10,7 +10,7 @@ farmaco/
 ├── data/sample_series.csv    # 모니터링 재생용 실제 농가 7일 기록 (train_models.py가 생성)
 ├── data/diag_extra.csv       # 딸기·파프리카 이상 환경 진단 검증용 데이터
 ├── data/region_2025_winter.csv # 타 지역 2025년 1~3월 기록 (impute_missing.py 실험 D에서만 사용)
-├── docs/                     # file_search용 농촌진흥청 재배 매뉴얼 PDF 4종 (토마토·오이·딸기·파프리카)
+├── docs/                     # file_search용 재배 자료 PDF 7종: 농업기술길잡이 4종(토마토·오이·딸기·파프리카) + 토마토 스마트온실 관리 매뉴얼 + 농작물 병해충 발생정보 2종 (작물 태그로 검색 필터링)
 ├── model/                    # 학습된 모델(.pkl) + 리포트용 통계(meta.json) + 비교 결과
 ├── train_models.py           # 전처리 + 모델 2개 학습 + 저장
 ├── compare_models.py         # 온도 예측 모델 비교 (선형회귀·KNN·MLP 딥러닝·랜덤포레스트·단조 제약, MAE/RMSE/R²)
@@ -50,7 +50,7 @@ API 키가 없어도 **직접 입력 예보, 리포트, 실제 농가 모니터�
 |---|---|
 | OpenAI API | `agent.py` `client.responses.create()` |
 | web_search | `agent.py` `get_tools()` → 내일 날씨 예보 검색 |
-| file_search | `agent.py` `get_tools()` + `build_vector_store.py` + `app_pages/forecast.py` → `docs/` 농촌진흥청 농업기술길잡이 4종(토마토·오이·딸기·파프리카) 및 위험 상황별 매뉴얼 대응 연결 |
+| file_search | `agent.py` `get_tools()` + `build_vector_store.py` + `app_pages/forecast.py` → `docs/` 농촌진흥청 농업기술길잡이 4종(토마토·오이·딸기·파프리카), 토마토 스마트온실 관리 매뉴얼, 병해충 발생정보 2종 · 질문 작물로 검색 필터링 · 위험 상황별 매뉴얼 대응 연결 |
 | ML 모델 커스텀 툴 | `tools.py` `predict_inside_temp`(RandomForest 회귀), `detect_anomaly`(IsolationForest) |
 | Streamlit UI | `app.py` 상단 메뉴 + `app_pages/` 홈 · 온실 예보 · 실측 모니터링 · AI 상담 |
 

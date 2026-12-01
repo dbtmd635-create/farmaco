@@ -20,7 +20,13 @@ CROPS = META['crops']
 FEATURE_NAMES_KR = {'외부온도': '외부 온도', '일사량_외부': '일사량', '풍속_외부': '풍속'}
 
 
-# 입력값 허용 범위 (웹 검색 결과에 잘못된 숫자가 섞여 들어와도 예측하지 않도록 거부)
+# 입력 범위 검사는 2단계
+#   ① VALID_RANGE (거부): 물리적으로 말이 안 되는 값 → 예측하지 않고 오류 반환
+#      (웹 검색 결과에 잘못된 숫자가 섞여 들어와도 예측하지 않도록)
+#   ② META['train_range'] (경고): 가능한 값이지만 학습 데이터에 거의 없던 값 → 예측은 하되 range_warning 표시
+#   ※ JSON Schema에 minimum/maximum을 넣지 않는 이유: strict 모드에서 GPT가 범위 밖 값을
+#     경곗값으로 몰래 바꿔 보냄(예: -45℃ 요청 → -30으로 호출). 오류로 알리는 편이 안전해서
+#     범위는 스키마 description에 글로 알려 주고, 실제 거부는 함수에서 한다.
 VALID_RANGE = {
     '외부 기온(℃)': (-30, 50),
     '일사량(W/㎡)': (0, 1500),
@@ -43,6 +49,26 @@ def _check_range(values):
         if not low <= num_val <= high:
             errors.append(f'{name} {value}은(는) 허용 범위({low}~{high}) 밖입니다.')
     return ' '.join(errors) if errors else None
+
+
+TRAIN_RANGE = META.get('train_range', {})
+
+
+def _train_range_warning(ranges, values):
+    """values: {(학습 컬럼, 표시 이름): 값}. 학습 데이터 범위 밖 항목을 경고 문장으로, 없으면 None."""
+    notes = []
+    for (col, name), value in values.items():
+        if col not in ranges:
+            continue
+        low, high = ranges[col]
+        if not low <= float(value) <= high:
+            notes.append(f'{name} {value}은(는) 학습 데이터 범위({low}~{high}) 밖이라 예측 신뢰도가 낮습니다.')
+    return ' '.join(notes) if notes else None
+
+
+def _range_text(name):
+    low, high = VALID_RANGE[name]
+    return f'허용 범위 {low}~{high}, 벗어나면 오류 반환'
 
 
 def _make_x(crop, outside_temp, solar, wind):
@@ -117,6 +143,11 @@ def predict_inside_temp(crop, outside_temp, solar_radiation, wind_speed):
         # 기록이 적은 혹한 구간은 예측이 실제보다 덜 떨어질 수 있음을 정직하게 알림
         'caution': (f"영하 10℃ 이하는 학습 기록이 적은 구간(밤 {META.get('low_temp_night_rows', '-')}행)이라 "
                     "실제 온실은 예측보다 더 낮아질 수 있습니다.") if outside_temp <= -10 else None,
+        'range_warning': _train_range_warning(TRAIN_RANGE.get('temp_model', {}), {
+            ('외부온도', '외부 기온(℃)'): outside_temp,
+            ('일사량_외부', '일사량(W/㎡)'): solar_radiation,
+            ('풍속_외부', '풍속(m/s)'): wind_speed,
+        }),
     }
 
 
@@ -148,6 +179,48 @@ def detect_anomaly(crop, inside_temp, humidity, co2):
         'anomaly_score': round(score, 3),
         'out_of_range': out_of_range,
         'note': '같은 작물 실제 스마트팜의 평소 환경 패턴과 비교한 결과입니다.',
+        'range_warning': _train_range_warning(TRAIN_RANGE.get('anomaly', {}).get(crop, {}), {
+            ('온도_내부', '내부 온도(℃)'): inside_temp,
+            ('상대습도_내부', '습도(%)'): humidity,
+            ('잔존CO2', 'CO2(ppm)'): co2,
+        }),
+    }
+
+
+# ─────────────────────────────────────────
+# 커스텀 툴 ③ 예측 온도 ↔ 매뉴얼 적정 온도 비교
+#   GPT는 매뉴얼(file_search)에서 적정 범위 숫자만 찾아 넘기고, 판정·차이 계산은 코드가 한다.
+#   (GPT가 직접 비교하면 "19.5℃ ↔ 적정 17~20℃ → 0.5℃ 높음" 같은 판정 오류가 실제로 나왔음)
+# ─────────────────────────────────────────
+def compare_to_optimal(period, predicted_temp, optimal_min, optimal_max, source_file):
+    error = _check_range({'내부 온도(℃)': predicted_temp})
+    if error:
+        return {'error': error}
+    for name, v in [('적정 온도 하한', optimal_min), ('적정 온도 상한', optimal_max)]:
+        if isinstance(v, (bool, np.bool_)) or not isinstance(v, numbers.Real) or not math.isfinite(float(v)) \
+                or not -10 <= float(v) <= 45:
+            return {'error': f'{name} 값({v!r})이 올바르지 않습니다. 매뉴얼에서 찾은 숫자(℃)를 넣어 주세요.'}
+    if optimal_min > optimal_max:
+        return {'error': f'적정 온도 하한({optimal_min})이 상한({optimal_max})보다 큽니다.'}
+    if not str(source_file).strip():
+        return {'error': '적정 온도를 찾은 매뉴얼 파일명(source_file)이 필요합니다.'}
+
+    if predicted_temp < optimal_min:
+        judgment, gap, action = '기준보다 낮음', optimal_min - predicted_temp, '보온·난방 강화'
+    elif predicted_temp > optimal_max:
+        judgment, gap, action = '기준보다 높음', predicted_temp - optimal_max, '환기·차광'
+    else:
+        judgment, gap, action = '적정', 0.0, '현재 관리 유지'
+    return {
+        'period': period,
+        'predicted_temp': predicted_temp,
+        'optimal_range': [optimal_min, optimal_max],
+        'judgment': judgment,
+        'gap': round(float(gap), 1),
+        'summary': (f'{period} 예측 {predicted_temp}℃ ↔ 적정 {optimal_min}~{optimal_max}℃ → {judgment}'
+                    + (f' ({gap:.1f}℃)' if gap else '')),
+        'action_direction': action,
+        'source_file': source_file,
     }
 
 
@@ -164,9 +237,14 @@ TOOL_SCHEMAS = [
             'type': 'object',
             'properties': {
                 'crop': {'type': 'string', 'enum': CROPS, 'description': '작물'},
-                'outside_temp': {'type': 'number', 'description': '외부 기온(℃)'},
-                'solar_radiation': {'type': 'number', 'description': '일사량(W/㎡). 밤 0, 흐린 낮 100~300, 맑은 낮 500~800'},
-                'wind_speed': {'type': 'number', 'description': '풍속(m/s)'},
+                'outside_temp': {'type': 'number',
+                                 'description': f"외부 기온(℃). {_range_text('외부 기온(℃)')}"},
+                'solar_radiation': {'type': 'number',
+                                    'description': '일사량(W/㎡). 새벽·밤 예측은 하늘 상태와 상관없이 반드시 0, '
+                                                   '한낮은 맑음 600 · 구름많음 300 · 흐림·비 150. '
+                                                   f"{_range_text('일사량(W/㎡)')}"},
+                'wind_speed': {'type': 'number',
+                               'description': f"풍속(m/s). km/h는 3.6으로 나눠 m/s로 바꿀 것. {_range_text('풍속(m/s)')}"},
             },
             'required': ['crop', 'outside_temp', 'solar_radiation', 'wind_speed'],
             'additionalProperties': False,
@@ -181,11 +259,31 @@ TOOL_SCHEMAS = [
             'type': 'object',
             'properties': {
                 'crop': {'type': 'string', 'enum': CROPS, 'description': '작물'},
-                'inside_temp': {'type': 'number', 'description': '내부 온도(℃)'},
-                'humidity': {'type': 'number', 'description': '내부 상대습도(%)'},
-                'co2': {'type': 'number', 'description': '내부 CO2(ppm)'},
+                'inside_temp': {'type': 'number', 'description': f"내부 온도(℃). {_range_text('내부 온도(℃)')}"},
+                'humidity': {'type': 'number', 'description': f"내부 상대습도(%). {_range_text('습도(%)')}"},
+                'co2': {'type': 'number', 'description': f"내부 CO2(ppm). {_range_text('CO2(ppm)')}"},
             },
             'required': ['crop', 'inside_temp', 'humidity', 'co2'],
+            'additionalProperties': False,
+        },
+        'strict': True,
+    },
+    {
+        'type': 'function',
+        'name': 'compare_to_optimal',
+        'description': 'predict_inside_temp 예측 온도를 재배 매뉴얼(file_search)에서 찾은 적정 온도 범위와 비교해 '
+                       '적정/낮음/높음과 차이(℃)를 계산한다. 새벽은 야간 적정 온도, 한낮은 주간 적정 온도를 넣는다. '
+                       '판정은 직접 계산하지 말고 이 도구 결과를 그대로 쓴다.',
+        'parameters': {
+            'type': 'object',
+            'properties': {
+                'period': {'type': 'string', 'enum': ['새벽', '한낮'], 'description': '비교할 시간대'},
+                'predicted_temp': {'type': 'number', 'description': 'predict_inside_temp 가 돌려준 예측 온도(℃)'},
+                'optimal_min': {'type': 'number', 'description': '매뉴얼의 적정 온도 하한(℃)'},
+                'optimal_max': {'type': 'number', 'description': '매뉴얼의 적정 온도 상한(℃). 값이 하나면 하한과 같게'},
+                'source_file': {'type': 'string', 'description': '적정 온도를 찾은 매뉴얼 파일명 (예: 농업기술길잡이107_오이.pdf)'},
+            },
+            'required': ['period', 'predicted_temp', 'optimal_min', 'optimal_max', 'source_file'],
             'additionalProperties': False,
         },
         'strict': True,
@@ -195,6 +293,7 @@ TOOL_SCHEMAS = [
 TOOL_FUNCTIONS = {
     'predict_inside_temp': predict_inside_temp,
     'detect_anomaly': detect_anomaly,
+    'compare_to_optimal': compare_to_optimal,
 }
 
 
