@@ -97,3 +97,4 @@ API 키가 없어도 **직접 입력 예보와 리포트**는 동작합니다.
 
 ## 데이터 출처
 - 경기도_스마트팜 농가 수집 데이터 (공공데이터포털 data.go.kr/data/15154538, 이용허락범위 제한 없음)
+- 작물 사진 5장: Wikimedia Commons (CC BY 3.0 · CC BY-SA 3.0/4.0 · CC0 · 퍼블릭 도메인). 저작자와 원본 링크는 [assets/crops/CREDITS.md](assets/crops/CREDITS.md)
