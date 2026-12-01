@@ -1,5 +1,6 @@
 # 버전 고정: model/*.pkl 은 scikit-learn 1.9.1 로 저장됨 (버전이 다르면 pkl을 못 열 수 있음)
 streamlit==1.67.0
+streamlit-pdf==2.1.0     # 온실 예보 PDF 미리보기(st.pdf)
 plotly==7.2.0
 openai==3.58.0
 python-dotenv==1.2.4

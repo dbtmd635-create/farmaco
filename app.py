@@ -75,6 +75,17 @@ table.perf {width:100%; border-collapse:collapse; border:none !important; border
 .tag {font-size:11.5px; font-weight:600; color:var(--green); background:var(--tint); padding:3px 8px; border-radius:6px;
       margin-left:10px; vertical-align:middle;}
 .note {font-size:12.5px; color:var(--mute); margin-top:12px;}
+/* 온실 예보: 지원 작물 안내 카드 (초록 칩 = 온도 예측 가능, 흰 칩 = 매뉴얼 상담만) */
+.scope {background:var(--tint); border-radius:10px; padding:14px 16px 12px; margin-top:16px;}
+.scope-head {font-size:12px; font-weight:600; color:var(--green); margin-bottom:8px;}
+.scope-row {display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:7px 0;}
+.scope-label {font-size:12.5px; color:var(--sub); width:88px; flex-shrink:0;}
+.chip {font-size:12.5px; line-height:1.4; padding:3px 11px; border-radius:999px; border:1px solid var(--line);
+       color:var(--sub); background:var(--paper);}
+.chip.on {background:var(--green); border-color:var(--green); color:#fff; font-weight:600;}
+.scope-note {font-size:12.5px; color:var(--sub); line-height:1.65; margin-top:10px; padding-top:10px;
+             border-top:1px solid var(--line);}
+.scope-note b {color:var(--ink); font-weight:600;}
 
 /* 내부 페이지 머리말 */
 .page-head {padding:22px 0 16px; border-bottom:1px solid var(--line); margin-bottom:20px;}

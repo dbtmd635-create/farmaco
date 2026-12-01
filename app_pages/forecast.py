@@ -3,7 +3,7 @@ import json
 import streamlit as st
 
 from tools import CROPS
-from ui_common import (has_valid_api_key, has_valid_vector_store, SKY_SOLAR, page_header, desc, step_bar, build_report, render_report, make_persona)
+from ui_common import (has_valid_api_key, has_valid_vector_store, SKY_SOLAR, page_header, desc, step_bar, html, build_report, render_report, make_persona)
 
 HAS_KEY = has_valid_api_key()
 HAS_VS = has_valid_vector_store()
@@ -73,9 +73,12 @@ if st.session_state.step == 1:
                     '- **진단**: 습도·CO2를 넣으면 평소 패턴에서 벗어났는지 확인')
         st.caption('경기도 스마트팜 36곳의 실측 기록으로 학습한 랜덤포레스트 모델을 사용합니다. '
                    '난방·보온 설정에 따라 실제 값은 달라질 수 있어요.')
-        st.info('온도 예측은 **오이 · 방울토마토 · 완숙토마토**만 지원해요. '
-                '딸기·파프리카는 바깥 날씨가 함께 적힌 기록이 없어, AI 상담에서 농진청 매뉴얼 기준 관리법만 안내합니다.',
-                icon=':material/info:')
+        chips = lambda names, on: ''.join(f'<span class="chip{" on" if on else ""}">{n}</span>' for n in names)
+        html('<div class="scope"><div class="scope-head">지원 작물</div>',
+             f'<div class="scope-row"><span class="scope-label">온도 예측</span>{chips(CROPS, True)}</div>',
+             f'<div class="scope-row"><span class="scope-label">매뉴얼 상담만</span>{chips(["딸기", "파프리카"], False)}</div>',
+             '<div class="scope-note">딸기·파프리카는 바깥 날씨가 함께 적힌 기록이 없어 온도 예측 대신 ',
+             '<b>AI 상담</b>에서 농진청 매뉴얼 기준 관리법을 안내해요.</div></div>')
 
 elif st.session_state.step == 2:
     p = st.session_state.params
@@ -195,6 +198,13 @@ else:
                 st.caption('입력 날씨와 출처, 예측 범위, 실제 농가 기록, 할 일, 한계와 데이터 출처가 A4로 정리됩니다.')
                 st.download_button('PDF로 저장', data=pdf, file_name=f"FarmPAGO_예보리포트_{st.session_state.report['crop']}.pdf",
                                    mime='application/pdf', type='primary', icon=':material/download:', key='pdf_save')
+                # 저장 전에 내용을 확인할 수 있도록 같은 PDF를 화면에서 미리보기 (st.pdf → streamlit-pdf 패키지 필요)
+                if st.toggle('미리보기', value=True, key='pdf_preview'):
+                    try:
+                        st.pdf(pdf, height=720)
+                    except Exception as e:  # streamlit-pdf 미설치 등 → 저장 기능은 그대로 쓸 수 있게
+                        st.caption(f'미리보기를 표시할 수 없습니다. `pip install streamlit-pdf` 후 다시 실행해 주세요. '
+                                   f'({type(e).__name__}) PDF 저장 버튼은 그대로 쓸 수 있어요.')
         except Exception as e:
             st.info(f'PDF 저장 기능을 준비할 수 없습니다. (`pip install reportlab` 확인 필요 · {type(e).__name__})')
     elif out:
