@@ -368,7 +368,8 @@ def run_agent(user_message, previous_response_id=None, max_rounds=6):
         response = client.responses.create(**req_kwargs)
         _log_builtin_calls(response, tool_logs)
 
-        nudged = False
+        nudged = set()          # 같은 점검 요청은 한 번씩만 (무한 반복 방지)
+        crop_tag = detect_crop(user_message)
         for _ in range(max_rounds):
             # STEP 2: function_call 항목 수신
             calls = [
@@ -383,7 +384,17 @@ def run_agent(user_message, previous_response_id=None, max_rounds=6):
                 done = {log["name"] for log in tool_logs}
                 has_manual = any(t.get("type") == "file_search" for t in tools)
                 reminder = None
-                if "predict_inside_temp" in done and "compare_to_optimal" not in done:
+                # 날씨는 검색했는데 예측 모델을 새벽·한낮 2번 다 부르지 않고 끝내려는 경우 (12/2 점검: 같은 질문 5번 중 3번 발생,
+                #   바깥 기온을 '온실 예측'처럼 답함) → 예측 지원 작물이면 예측 도구부터 부르게 한 번 더 요청
+                n_pred = sum(1 for log in tool_logs if log["name"] == "predict_inside_temp")
+                if "web_search" in done and n_pred < 2 and crop_tag in ("오이", "토마토"):
+                    reminder = ("[Check] You searched the weather but did not run the prediction model for both periods. "
+                                "Call predict_inside_temp twice for this crop (새벽: outside_temp = min temperature, "
+                                "solar_radiation = 0; 한낮: outside_temp = max temperature, solar_radiation by sky), then "
+                                "file_search the manual and call compare_to_optimal for 새벽 and 한낮, and rewrite the final "
+                                "answer in Korean using the answer format. Never present an outdoor temperature as the "
+                                "predicted inside temperature.")
+                elif "predict_inside_temp" in done and "compare_to_optimal" not in done:
                     reminder = ("[Check] You predicted the temperature but did not compare it with the manual. "
                                 "Use file_search for this crop's '생육적온 주간 야간' range, call compare_to_optimal for "
                                 "새벽 and 한낮 with the predicted INSIDE temperatures, then rewrite the final answer in Korean "
@@ -392,8 +403,8 @@ def run_agent(user_message, previous_response_id=None, max_rounds=6):
                     reminder = ("[Check] You checked humidity/CO2 but did not search the manual. Use file_search for this crop's "
                                 "optimal humidity/CO2 ranges and ventilation, dehumidification and disease-prevention methods, "
                                 "then rewrite the final answer in Korean with the source file names.")
-                if not nudged and has_manual and reminder:
-                    nudged = True
+                if has_manual and reminder and reminder[:40] not in nudged:
+                    nudged.add(reminder[:40])
                     retry_kwargs = {
                         "model": model, "instructions": instructions, "tools": tools,
                         "previous_response_id": response.id,
