@@ -3,6 +3,7 @@ import json
 import streamlit as st
 
 from tools import CROPS
+from advice import report_context
 from ui_common import (has_valid_api_key, has_valid_vector_store, SKY_SOLAR, MANUAL_ONLY, crop_photo, page_header, desc,
                        step_bar, html, build_report, render_report, make_persona)
 
@@ -137,9 +138,13 @@ else:
         st.session_state.agent_out = None
         st.rerun()
     out = st.session_state.get('agent_out')
-    if out:
+
+    def show_ai_comment():
+        """AI 자동 예보일 때만: AI가 웹에서 찾은 예보와 코멘트 (결론·계기판·할 일 다음에 표시)"""
+        if not out:
+            return
         with st.container(border=True):
-            st.markdown('### AI 코멘트 :orange-badge[AI 생성 · 날씨는 웹 검색 결과]')
+            st.markdown('##### AI 코멘트 :orange-badge[AI 생성 · 날씨는 웹 검색 결과]')
             st.markdown(out['text'].replace('~', r'\~'))
             if out['sources']:
                 st.caption('출처: ' + ' · '.join(f"[{s['title'] or s['url']}]({s['url']})" if s['url'] else s['title']
@@ -147,8 +152,11 @@ else:
             with st.expander('AI가 호출한 도구 보기 (Function Calling 로그)'):
                 for log in out['tool_logs']:
                     st.code(f"{log['name']}({json.dumps(log['args'], ensure_ascii=False)})", language='python')
+
+    if not st.session_state.report:
+        show_ai_comment()   # 차트를 못 만든 경우에도 AI 답변은 보여 줌
     if st.session_state.report:
-        cases = render_report(st.session_state.report)
+        cases = render_report(st.session_state.report, after_summary=show_ai_comment)
 
         # ── 위험 상황별 농진청 재배 매뉴얼 대응 안내 연결 (file_search)
         from agent import build_risk_manual_prompt, run_agent
@@ -166,9 +174,13 @@ else:
                          disabled=not (HAS_KEY and HAS_VS), key='risk_manual_btn'):
                 with st.spinner('농촌진흥청 재배 매뉴얼에서 위험 상황별 대응 방안을 찾고 있어요...'):
                     st.session_state.manual_guidance = run_agent(risk_q, max_rounds=3)
-            if b2.button('AI 상담에서 이어서 질문하기', width='stretch',
+            if b2.button('이 리포트로 AI 상담하기', width='stretch', icon=':material/forum:',
                          disabled=not HAS_KEY, key='risk_to_chat_btn'):
-                st.session_state.pending_q = risk_q
+                # 리포트 요약(예측·시간대별 할 일·매뉴얼 출처)을 상담에 연결 → 첫 질문 때 AI에게만 함께 전달
+                st.session_state.report_ctx = {
+                    'text': report_context(rep), 'sent': False,
+                    'label': f"{rep['crop']} · 새벽 {rep['night']['predicted_inside_temp']}℃ · 한낮 {rep['day']['predicted_inside_temp']}℃"}
+                st.session_state.pending_q = '이 예보 리포트 기준으로 오늘 밤부터 내일까지 무엇을 해야 하는지 농진청 재배 매뉴얼 근거와 함께 알려줘.'
                 st.switch_page('app_pages/chat.py')
             if not HAS_KEY:
                 st.caption('.env에 OPENAI_API_KEY와 VECTOR_STORE_ID를 설정하면 매뉴얼 기반 대응 안내를 바로 볼 수 있어요.')
@@ -205,7 +217,7 @@ else:
                 st.download_button('PDF로 저장', data=pdf, file_name=f"FarmPAGO_예보리포트_{st.session_state.report['crop']}.pdf",
                                    mime='application/pdf', type='primary', icon=':material/download:', key='pdf_save')
                 # 저장 전에 내용을 확인할 수 있도록 같은 PDF를 화면에서 미리보기 (st.pdf → streamlit-pdf 패키지 필요)
-                if st.toggle('미리보기', value=True, key='pdf_preview'):
+                if st.toggle('PDF 미리보기', value=False, key='pdf_preview'):   # 처음엔 닫힘, 켜면 열림
                     try:
                         st.pdf(pdf, height=720)
                     except Exception as e:  # streamlit-pdf 미설치 등 → 저장 기능은 그대로 쓸 수 있게

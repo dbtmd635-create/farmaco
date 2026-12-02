@@ -12,6 +12,7 @@ import plotly.graph_objects as go
 from dotenv import load_dotenv
 
 from tools import predict_inside_temp, detect_anomaly, META, CROPS
+from advice import action_plan, manual_temps, tone
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 PLACEHOLDER_API_PREFIXES = ('sk-your-', 'sk-여기에')
@@ -128,6 +129,73 @@ def headline(report):
     return f'내일은 평소 범위예요 (새벽 {nv}℃ · 한낮 {dv}℃)'
 
 
+def thermo_panel(report):
+    """바깥 온도계 2개 + 온실 안 온도계 2개(매뉴얼 적정 범위 띠)를 그린 계기판 (SVG)"""
+    mt = manual_temps(report['crop'])
+    out_n, out_d = report['inputs']['최저기온'], report['inputs']['최고기온']
+    in_n, in_d = report['night']['predicted_inside_temp'], report['day']['predicted_inside_temp']
+    y = lambda v: 340 - (max(-10, min(40, v)) + 10) * 5.2          # -10℃ → 340, 40℃ → 80
+
+    def meter(x, v, label, color, band=None):
+        s = ''
+        if band:
+            lo, hi = band
+            s += (f'<rect x="{x - 40}" y="{y(hi)}" width="80" height="{y(lo) - y(hi)}" rx="4" fill="#2f8a4a" opacity=".22"/>'
+                  f'<line x1="{x - 40}" x2="{x + 40}" y1="{y(hi)}" y2="{y(hi)}" stroke="#2f8a4a" stroke-dasharray="4 3"/>'
+                  f'<line x1="{x - 40}" x2="{x + 40}" y1="{y(lo)}" y2="{y(lo)}" stroke="#2f8a4a" stroke-dasharray="4 3"/>'
+                  f'<text x="{x + 48}" y="{(y(hi) + y(lo)) / 2 + 5}" font-size="14" fill="#1f4d2b" font-weight="700">'
+                  f'적정 {lo}~{hi}℃</text>')
+        s = (f'<rect x="{x - 12}" y="70" width="24" height="290" rx="12" fill="#fff" stroke="#cfd5c8" stroke-width="1.5"/>'
+             + s +
+             f'<rect x="{x - 6}" y="{y(v)}" width="12" height="{364 - y(v)}" rx="6" fill="{color}"/>'
+             f'<circle cx="{x}" cy="372" r="21" fill="{color}" stroke="#fff" stroke-width="3"/>'
+             f'<text x="{x}" y="60" text-anchor="middle" font-size="28" font-weight="700" fill="{color}">{v}℃</text>'
+             f'<text x="{x}" y="420" text-anchor="middle" font-size="15" fill="#3a3c37" font-weight="600">{label}</text>')
+        return s
+
+    ticks = ''.join(f'<line x1="50" x2="58" y1="{y(t)}" y2="{y(t)}" stroke="#b9bcb3"/>'
+                    f'<text x="46" y="{y(t) + 4}" text-anchor="end" font-size="12" fill="#8b8e86">{t}℃</text>'
+                    for t in (-10, 0, 10, 20, 30, 40))
+    gray = '#8b8e86'
+    svg = (
+        '<svg viewBox="0 0 1000 440" width="100%" role="img" aria-label="바깥과 온실 안 예측 온도 계기판" '
+        'style="font-family:\'Pretendard Variable\',Pretendard,sans-serif">'
+        '<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8eef5"/>'
+        '<stop offset="1" stop-color="#f6f7f3"/></linearGradient>'
+        '<linearGradient id="gh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef5ec"/>'
+        '<stop offset="1" stop-color="#e3eedf"/></linearGradient>'
+        '<filter id="sh" x="-5%" y="-5%" width="110%" height="120%"><feDropShadow dx="0" dy="6" stdDeviation="8" '
+        'flood-color="#1f4d2b" flood-opacity=".12"/></filter></defs>'
+        '<rect x="0" y="0" width="1000" height="440" rx="14" fill="url(#sky)"/>'
+        f'{ticks}'
+        '<text x="205" y="24" text-anchor="middle" font-size="14" fill="#5f625c" font-weight="700">바깥 (내일 예보)</text>'
+        # 온실: 둥근 지붕 + 기둥 (입체감용 그림자)
+        '<path d="M430 400 L430 150 Q430 76 680 76 Q930 76 930 150 L930 400 Z" fill="url(#gh)" stroke="#9fb89a" '
+        'stroke-width="2" filter="url(#sh)"/>'
+        '<path d="M430 150 Q680 126 930 150" fill="none" stroke="#c9d8c4" stroke-width="1.5"/>'
+        '<text x="680" y="24" text-anchor="middle" font-size="14" fill="#1f4d2b" font-weight="700">'
+        f'온실 안 (모델 예측 · 초록 띠 = {mt["book"]} 적정 온도)</text>'
+        '<path d="M345 230 L400 230" stroke="#9fb89a" stroke-width="2.5" stroke-dasharray="5 5"/>'
+        '<path d="M398 222 L412 230 L398 238 Z" fill="#9fb89a"/>'
+        + meter(140, out_n, '바깥 새벽', gray) + meter(270, out_d, '바깥 한낮', gray)
+        + meter(545, in_n, '온실 새벽', tone(in_n, *mt['night']), mt['night'])
+        + meter(770, in_d, '온실 한낮', tone(in_d, *mt['day']), mt['day'])
+        + '</svg>')
+    st.markdown(f'<div class="thermo">{svg}</div>', unsafe_allow_html=True)
+
+
+def action_timeline(report):
+    """시간 순서 할 일 카드 4장 (내용은 advice.action_plan — PDF·AI 상담과 같은 내용)"""
+    plan = action_plan(report)
+    body = ''.join(
+        f'<div class="act" style="--c:{color}"><div class="act-top"><span class="material-symbols-rounded act-ic">{icon}</span>'
+        f'<span class="act-when">{when}</span></div><div class="act-do">{do}</div><div class="act-why">{why}</div></div>'
+        for icon, when, color, do, why in plan['cards'])
+    html('<div class="act-head">시간대별 할 일 <span class="act-badge">농진청 매뉴얼 권장</span></div><div class="acts">', body, '</div>',
+         f'<div class="act-src">{plan["source"]} · '
+         '예측 온도는 평균적인 경기도 스마트팜 기준이라 난방·보온 설정에 따라 달라질 수 있어요.</div>')
+
+
 @st.fragment
 def what_if(report):
     """결과를 본 뒤 기온·바람만 바꿔 새벽 예측을 바로 다시 계산 (이 칸만 다시 실행되어 빠름)"""
@@ -190,7 +258,7 @@ def _detail_section(badge, title, summary, key):
         summary = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', summary)  # HTML 상자 안에서는 마크다운 굵게가 안 먹음
         st.markdown(f'<div style="font-size:15px; line-height:1.6; margin:2px 0 4px;">{summary}</div>',
                     unsafe_allow_html=True)
-        on = st.toggle('자세히 보기', key=key)
+        on = st.toggle('자세히 보기', value=True, key=key)
     return box, on
 
 
@@ -206,7 +274,8 @@ def _share_below(hist, value):
     return below / sum(counts) * 100
 
 
-def render_report(report):
+def render_report(report, after_summary=None):
+    """결과 화면. after_summary: 결론·계기판·할 일 바로 다음에 그릴 내용(예: AI 코멘트)을 그리는 함수"""
     crop, night, day = report['crop'], report['night'], report['day']
     stats = META['crop_stats'][crop]
     inside = stats['온도_내부']                          # 낮 비교 기준: 실제 농가 전체 기록
@@ -226,6 +295,12 @@ def render_report(report):
                 f'{text}</div></div>', unsafe_allow_html=True)
     if night.get('caution'):
         st.warning(night['caution'])
+
+    # ── 온도 계기판 + 시간대별 할 일 (결론 바로 아래)
+    thermo_panel(report)
+    action_timeline(report)
+    if after_summary:
+        after_summary()
 
     # ── 예측값 (평균 절대 오차 ±MAE를 참고 구간으로 병기)
     st.markdown(':green-badge[모델 예측] 랜덤포레스트가 예측한 값입니다. 표시된 ±평균 오차(MAE)는 오차 크기를 참고하기 위한 보조 구간이며, 실제 온실은 난방·보온 설정에 따라 더 달라질 수 있어요.')

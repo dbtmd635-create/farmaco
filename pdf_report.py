@@ -20,6 +20,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from tools import META
+from advice import action_plan, manual_temps, tone
 
 # 한글 폰트 등록 (없으면 기본 폰트 → 한글이 깨질 수 있음)
 FONT, FONT_B = 'Helvetica', 'Helvetica-Bold'
@@ -56,7 +57,7 @@ def _range_chart(report):
     st = META['crop_stats'][report['crop']]
     night_ref = st.get('온도_내부_밤', st['온도_내부'])
     rows = [('새벽', report['night']['predicted_inside_temp'], night_ref), ('한낮', report['day']['predicted_inside_temp'], st['온도_내부'])]
-    fig, ax = plt.subplots(figsize=(6.4, 2.1), dpi=200)
+    fig, ax = plt.subplots(figsize=(6.4, 1.7), dpi=200)
     for i, (label, v, ref) in enumerate(rows):
         ax.barh(i, ref['p75'] - ref['p25'], left=ref['p25'], height=0.5, color='#e6ede3', label='실제 농가 평소 범위' if i == 0 else None)
         ax.errorbar(v, i, xerr=mae, fmt='o', color='#1f4d2b', capsize=5, label='예측 (±평균 오차)' if i == 0 else None)
@@ -68,6 +69,38 @@ def _range_chart(report):
     for side in ['top', 'right']:
         ax.spines[side].set_visible(False)
     ax.legend(fontsize=7, loc='lower center', bbox_to_anchor=(0.5, 1.0), ncol=2, frameon=False)  # 막대를 가리지 않게 위쪽에
+    fig.tight_layout()
+    buf = io.BytesIO()
+    fig.savefig(buf, format='png')
+    plt.close(fig)
+    buf.seek(0)
+    return buf
+
+
+def _thermo_chart(report):
+    """화면 계기판과 같은 내용: 바깥 온도(새벽·한낮) vs 온실 안 예측 온도 + 매뉴얼 적정 범위(초록 띠)"""
+    mt = manual_temps(report['crop'])
+    inp, n, d = report['inputs'], report['night']['predicted_inside_temp'], report['day']['predicted_inside_temp']
+    bars = [('바깥 새벽', inp['최저기온'], '#a7aba0', None), ('바깥 한낮', inp['최고기온'], '#a7aba0', None),
+            ('온실 새벽', n, tone(n, *mt['night']), mt['night']), ('온실 한낮', d, tone(d, *mt['day']), mt['day'])]
+    fig, ax = plt.subplots(figsize=(6.4, 2.0), dpi=200)
+    for i, (label, v, color, band) in enumerate(bars):
+        if band:
+            ax.add_patch(plt.Rectangle((i - 0.38, band[0]), 0.76, band[1] - band[0], color='#2f8a4a', alpha=0.22, lw=0))
+            ax.text(i + 0.42, (band[0] + band[1]) / 2, f'적정\n{band[0]}~{band[1]}℃', fontsize=6.5, color='#1f4d2b', va='center')
+        ax.bar(i, v, width=0.34, color=color, bottom=0)
+        ax.text(i, v + (1.2 if v >= 0 else -3.2), f'{v}℃', ha='center', fontsize=8.5, color=color, fontweight='bold')
+    ax.axhline(0, color='#c9cec2', lw=0.8)
+    ax.axvspan(1.5, 3.6, color='#eef5ec', zorder=0)
+    ax.text(2.5, 39, '온실 안 (모델 예측)', ha='center', fontsize=7.5, color='#1f4d2b')
+    ax.text(0.5, 39, '바깥 (내일 예보)', ha='center', fontsize=7.5, color='#5f625c')
+    ax.set_xticks(range(4), [b[0] for b in bars])
+    ax.set_ylim(min(-10, inp['최저기온'] - 4), 42)
+    ax.set_xlim(-0.6, 3.9)
+    ax.set_ylabel('℃', fontsize=8)
+    ax.tick_params(labelsize=8)
+    for side in ['top', 'right']:
+        ax.spines[side].set_visible(False)
     fig.tight_layout()
     buf = io.BytesIO()
     fig.savefig(buf, format='png')
@@ -103,12 +136,23 @@ def make_pdf(report, cases, persona, source, agent_text=None, sources=None):
                  f"{day['predicted_inside_temp'] - mae:.1f} ~ {day['predicted_inside_temp'] + mae:.1f}℃", day['level'], day.get('reference_basis', '')]],
                [W * 0.12, W * 0.14, W * 0.26, W * 0.18, W * 0.30]),
         Spacer(1, 4),
-        Image(_range_chart(report), width=W, height=W * 2.1 / 6.4),
+        Image(_range_chart(report), width=W, height=W * 1.7 / 6.4),
     ]
     if night.get('caution'):
         story.append(Paragraph('※ ' + night['caution'], S_SMALL))
 
-    story += [Paragraph('3. 비슷한 날씨였던 실제 농가 기록 [실측 기록]', S_H)]
+    # 온도 계기판 + 시간대별 할 일 (화면과 같은 내용, 농진청 매뉴얼 근거)
+    plan = action_plan(report)
+    story += [Paragraph('3. 온도 계기판과 시간대별 할 일 [농진청 매뉴얼 권장]', S_H),
+              Image(_thermo_chart(report), width=W, height=W * 2.0 / 6.4), Spacer(1, 4)]
+    cell = lambda t, bold=False: Paragraph(escape(t), ParagraphStyle('c', parent=S_BODY, fontName=FONT_B if bold else FONT, fontSize=9, leading=13))
+    rows = [['시간대', '할 일', '이유 · 근거']] + [[cell(when), cell(do, True), cell(why)] for _, when, _, do, why in plan['cards']]
+    t = _table(rows, [W * 0.24, W * 0.28, W * 0.48])
+    t.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP')] +
+                          [('LINEBEFORE', (0, i), (0, i), 3, colors.HexColor(c)) for i, (_, _, c, _, _) in enumerate(plan['cards'], start=1)]))
+    story += [t, Paragraph(escape(plan['source']), S_SMALL)]
+
+    story += [Paragraph('4. 비슷한 날씨였던 실제 농가 기록 [실측 기록]', S_H)]
     rows = [['구분', '외부 조건', '실제 내부 온도 중앙값', '보통 범위', '기록 수 / 농가']]
     for key, label, t in [('night', '새벽', inp['최저기온']), ('day', '한낮', inp['최고기온'])]:
         cs = cases.get(key, {'n': 0})
@@ -119,14 +163,14 @@ def make_pdf(report, cases, persona, source, agent_text=None, sources=None):
     story.append(_table(rows, [W * 0.12, W * 0.22, W * 0.24, W * 0.20, W * 0.22]))
 
     title, _, text = persona
-    story += [Paragraph('4. 온실 유형과 지금 할 일', S_H), Paragraph(f'<b>{title}</b> — {text}', S_BODY)]
+    story += [Paragraph('5. 온실 유형', S_H), Paragraph(f'<b>{title}</b> — {text}', S_BODY)]
     if report.get('anomaly'):
         a = report['anomaly']
         msg = ' / '.join(a['out_of_range']) if a['out_of_range'] else ('평소 패턴과 다른 조합' if a['is_anomaly'] else '평소 실제 농가 패턴 범위 안')
         story.append(Paragraph(f'현재 습도·CO2 진단 [모델 판정]: {msg}', S_BODY))
 
     if agent_text:
-        story += [Paragraph('5. AI 코멘트 [AI 생성 · 숫자는 위 표 기준]', S_H),
+        story += [Paragraph('6. AI 코멘트 [AI 생성 · 숫자는 위 표 기준]', S_H),
                   Paragraph(escape(agent_text.replace('**', '')).replace('\n', '<br/>'), S_BODY)]
     if sources:
         labels = []
