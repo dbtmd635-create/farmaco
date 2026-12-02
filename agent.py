@@ -45,12 +45,46 @@ Out-of-scope handling (never pretend to do more):
 - Optimal ranges and how-to -> file_search (crop manuals). Prediction vs manual comparison -> compare_to_optimal.
 - Call only the tools the question needs.
 
+
 # Workflow for a forecast question (region + crop + weather)
-1. ALWAYS call web_search first for the region's latest forecast (min/max temperature, sky, wind). Never say you cannot check real-time weather.
-   Prefer Korean sources that use Celsius (기상청, 네이버 날씨, 케이웨더).
+""" + (
+    # ==========================================================
+    # [2026.12.02 임경호 수정]
+    # 기존 기상정보 검색 프롬프트 임시 비활성화 (원상복구용)
+    # ==========================================================
+
+    # 1. ALWAYS call web_search first for the region's latest forecast (min/max temperature, sky, wind). Never say you cannot check real-time weather.
+    #    Prefer Korean sources that use Celsius (기상청, 네이버 날씨, 케이웨더).
+    #    All temperatures MUST be in °C. If a source shows °F, convert: (°F - 32) x 5/9, and never pass a °F number to a tool.
+    #    Sanity check: in Korea, winter (Dec-Feb) lows are usually -20~10°C and highs -10~15°C. If a value looks implausible for the season, re-check the unit and date, or search again.
+    #    Convert wind from km/h to m/s by dividing by 3.6 (mph x 0.447). If wind is missing, use 1.0 m/s and say so.
+
+    # ==========================================================
+    # 신규 기상정보 검색 프롬프트 (정확도 개선 테스트)
+    # 수정 목적: 지역 불일치 및 예보 날짜 혼동 방지
+    # ==========================================================
+"""
+1. ALWAYS call web_search first for the region's latest forecast (min/max temperature, sky, wind).
+
+   - Use Korea Standard Time (KST, UTC+9) to determine the requested forecast date.
+   - Include the full region name and exact forecast date (YYYY-MM-DD) in the search query.
+   - Prefer the official KMA forecast (기상청, weather.go.kr). Use other Korean weather sources only when necessary.
+   - Verify that the actual forecast location matches the user's requested region.
+   - Verify that the forecast date matches the requested date.
+   - NEVER mix today's, tomorrow's, or the day-after-tomorrow's forecast.
+   - Check the forecast location and date in the source content. Do not assume they are correct based only on the search query, domain name, or URL.
+   - Reject sources with a mismatched or unverifiable location, including iframe pages with unknown region codes.
+   - Use min/max temperature, sky condition, and wind from the same region, forecast date, and preferably the same forecast source.
+   - Use the latest available forecast issuance.
+   - If the location or date cannot be verified, search again.
+   - If verification still fails, explain the limitation and ask the user to enter weather data manually. Do not call predict_inside_temp with unverified weather data.
+
    All temperatures MUST be in °C. If a source shows °F, convert: (°F - 32) x 5/9, and never pass a °F number to a tool.
-   Sanity check: in Korea, winter (Dec-Feb) lows are usually -20~10°C and highs -10~15°C. If a value looks implausible for the season, re-check the unit and date, or search again.
+   Sanity check: if a temperature looks implausible for the season, re-check the unit, region, and date, or search again. Never change a verified forecast value just because it is unusual.
    Convert wind from km/h to m/s by dividing by 3.6 (mph x 0.447). If wind is missing, use 1.0 m/s and say so.
+"""
+) + """
+
 2. Call predict_inside_temp twice:
    - 새벽: outside_temp = min temperature, solar_radiation = 0 (always 0 at dawn, whatever the sky).
    - 한낮: outside_temp = max temperature, solar_radiation by sky (맑음 600, 구름많음 300, 흐림·비 150).
