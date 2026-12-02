@@ -405,13 +405,17 @@ def run_agent(user_message, previous_response_id=None, max_rounds=6):
                 reminder = None
                 # 날씨는 검색했는데 예측 모델을 새벽·한낮 2번 다 부르지 않고 끝내려는 경우 (12/2 점검: 같은 질문 5번 중 3번 발생,
                 #   바깥 기온을 '온실 예측'처럼 답함) → 예측 지원 작물이면 예측 도구부터 부르게 한 번 더 요청
-                n_pred = sum(1 for log in tool_logs if log["name"] == "predict_inside_temp")
-                if "web_search" in done and n_pred < 2 and crop_tag in ("오이", "토마토"):
-                    reminder = ("[Check] You searched the weather but did not run the prediction model for both periods. "
-                                "Call predict_inside_temp twice for this crop (새벽: outside_temp = min temperature, "
-                                "solar_radiation = 0; 한낮: outside_temp = max temperature, solar_radiation by sky), then "
-                                "file_search the manual and call compare_to_optimal for 새벽 and 한낮, and rewrite the final "
-                                "answer in Korean using the answer format. Never present an outdoor temperature as the "
+                pred_args = [log.get("args") or {} for log in tool_logs if log["name"] == "predict_inside_temp"]
+                has_dawn = any(a.get("solar_radiation", 0) == 0 for a in pred_args)      # 새벽 = 일사량 0
+                has_day = any(a.get("solar_radiation", 0) > 0 for a in pred_args)        # 한낮 = 일사량 > 0
+                if "web_search" in done and not (has_dawn and has_day) and crop_tag in ("오이", "토마토"):
+                    reminder = ("[Check] You searched the weather but did not run the prediction model for both 새벽 and 한낮. "
+                                "If the forecast location and date are verified, call predict_inside_temp for the missing period(s) "
+                                "(새벽: outside_temp = min temperature, solar_radiation = 0; 한낮: outside_temp = max temperature, "
+                                "solar_radiation by sky), then file_search the manual and call compare_to_optimal for 새벽 and 한낮, "
+                                "and rewrite the final answer in Korean using the answer format. "
+                                "If the forecast could not be verified, do not predict: explain that in Korean and ask the user to "
+                                "enter the weather manually (온실 예보 > 직접 입력). Never present an outdoor temperature as the "
                                 "predicted inside temperature.")
                 elif "predict_inside_temp" in done and "compare_to_optimal" not in done:
                     reminder = ("[Check] You predicted the temperature but did not compare it with the manual. "
