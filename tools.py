@@ -16,7 +16,9 @@ ANOMALY_MODELS = joblib.load(PROJECT_ROOT / 'model' / 'anomaly_models.pkl')
 with open(PROJECT_ROOT / 'model' / 'meta.json', encoding='utf-8') as f:
     META = json.load(f)
 
-CROPS = META['crops']
+CROPS = META['crops']  # 온도 예측 작물 (바깥 기상 기록이 있는 작물)
+# 이상 환경 진단 작물 = 온도 예측 작물 + 딸기·파프리카 (train_diag_anomaly.py: 온실 안 센서만 있어 진단에만 사용)
+ANOMALY_CROPS = CROPS + META.get('diag_crops', [])
 FEATURE_NAMES_KR = {'외부온도': '외부 온도', '일사량_외부': '일사량', '풍속_외부': '풍속'}
 
 
@@ -155,8 +157,8 @@ def predict_inside_temp(crop, outside_temp, solar_radiation, wind_speed):
 # 커스텀 툴 ② 온실 환경 이상 탐지
 # ─────────────────────────────────────────
 def detect_anomaly(crop, inside_temp, humidity, co2):
-    if crop not in CROPS:
-        return {'error': f'지원 작물은 {CROPS} 입니다.'}
+    if crop not in ANOMALY_CROPS:
+        return {'error': f'지원 작물은 {ANOMALY_CROPS} 입니다.'}
     error = _check_range({'내부 온도(℃)': inside_temp, '습도(%)': humidity, 'CO2(ppm)': co2})
     if error:
         return {'error': error}
@@ -165,7 +167,7 @@ def detect_anomaly(crop, inside_temp, humidity, co2):
     is_anomaly = bool(model.predict(x)[0] == -1)
     score = float(model.decision_function(x)[0])  # 음수일수록 이상
 
-    stats = META['crop_stats'][crop]
+    stats = META['crop_stats'][crop] if crop in META['crop_stats'] else META['diag_stats'][crop]
     out_of_range = []
     for col, name, val in [('온도_내부', '온도', inside_temp), ('상대습도_내부', '습도', humidity), ('잔존CO2', 'CO2', co2)]:
         if val < stats[col]['p5']:
@@ -258,7 +260,7 @@ TOOL_SCHEMAS = [
         'parameters': {
             'type': 'object',
             'properties': {
-                'crop': {'type': 'string', 'enum': CROPS, 'description': '작물'},
+                'crop': {'type': 'string', 'enum': ANOMALY_CROPS, 'description': '작물'},
                 'inside_temp': {'type': 'number', 'description': f"내부 온도(℃). {_range_text('내부 온도(℃)')}"},
                 'humidity': {'type': 'number', 'description': f"내부 상대습도(%). {_range_text('습도(%)')}"},
                 'co2': {'type': 'number', 'description': f"내부 CO2(ppm). {_range_text('CO2(ppm)')}"},

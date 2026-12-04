@@ -8,11 +8,12 @@
 farmaco/
 ├── data/smartfarm.csv        # 원본: 경기도_스마트팜 농가 수집 데이터 (공공데이터포털)
 ├── data/sample_series.csv    # 홈 화면 그래프용 실제 농가 7일 기록 (train_models.py가 생성)
-├── data/diag_extra.csv       # 딸기·파프리카 이상 환경 진단 검증용 데이터
+├── data/diag_extra.csv       # 딸기·파프리카 이상 환경 진단 모델 학습 데이터 (train_diag_anomaly.py)
 ├── data/region_2025_winter.csv # 타 지역 2025년 1~3월 기록 (impute_missing.py 실험 D에서만 사용)
 ├── docs/                     # file_search용 농촌진흥청 농업기술길잡이 PDF 4종 (토마토·오이·딸기·파프리카, 작물 태그가 있으면 질문 작물로 필터링)
 ├── model/                    # 학습된 모델(.pkl) + 리포트용 통계(meta.json) + 비교 결과
 ├── train_models.py           # 전처리 + 모델 2개 학습 + 저장
+├── train_diag_anomaly.py     # 딸기·파프리카 이상 탐지 모델 추가 (온실 안 센서만 있어 진단에만 사용)
 ├── compare_models.py         # 온도 예측 모델 비교 (선형회귀·KNN·MLP 딥러닝·랜덤포레스트·단조 제약, MAE/RMSE/R²)
 ├── feature_experiment.py     # 입력 특성 추가 실험 (강우감지·시군·시간 특성)
 ├── mlp_model.py              # MLP 추가 실험 (은닉층 크기 후보·한파 방향성), 비교표는 compare_models.py 기준
@@ -39,6 +40,7 @@ farmaco/
 ```bash
 pip install -r requirements.txt
 python train_models.py          # (선택) 모델 다시 학습. pkl은 scikit-learn 1.9.1로 저장됨
+python train_diag_anomaly.py    # (선택) 위 실행 뒤 딸기·파프리카 진단 모델 추가
 cp .env.example .env            # OPENAI_API_KEY 입력
 # (선택) docs/ 에 PDF 넣고 → python build_vector_store.py → 출력된 VECTOR_STORE_ID 를 .env 에 입력
 streamlit run app.py

@@ -48,7 +48,8 @@ def test_schema_registration():
     for name in ['predict_inside_temp', 'detect_anomaly']:  # ML 모델 도구
         props = SCHEMAS[name]['parameters']['properties']
         # 4. 작물은 enum으로 제한, 숫자 입력은 number + 설명에 단위·허용 범위 명시
-        check(4, f'{name}: crop enum={props["crop"]["enum"]}', props['crop']['enum'] == tools.CROPS)
+        want = tools.CROPS if name == 'predict_inside_temp' else tools.ANOMALY_CROPS  # 진단은 딸기·파프리카 포함
+        check(4, f'{name}: crop enum={props["crop"]["enum"]}', props['crop']['enum'] == want)
         nums = [k for k in props if k != 'crop']
         check(5, f'{name}: 숫자 입력 {nums} 모두 number 타입 + 설명에 허용 범위 표기',
               all(props[k]['type'] == 'number' and '허용 범위' in props[k]['description'] for k in nums))
@@ -95,8 +96,13 @@ def test_invalid_types():
         res = [func(**{**base, arg: v}) for v in bad]
         check(12, f'{func.__name__}.{arg}: 숫자가 아닌 값 {len(bad)}종(None·문자열·bool·NaN·inf·리스트·dict) 거부',
               all('error' in r for r in res))
-    for func, base in [(PRED, OK_PRED), (ANOM, OK_ANOM)]:
-        check(13, f'{func.__name__}: 지원하지 않는 작물(딸기) 거부', 'error' in func(**{**base, 'crop': '딸기'}))
+    check(13, 'predict_inside_temp: 온도 예측 미지원 작물(딸기) 거부', 'error' in PRED(**{**OK_PRED, 'crop': '딸기'}))
+    check(13, 'detect_anomaly: 지원하지 않는 작물(상추) 거부', 'error' in ANOM(**{**OK_ANOM, 'crop': '상추'}))
+    # 딸기·파프리카는 온도 예측은 안 되지만 습도·CO2 진단은 됨 (train_diag_anomaly.py)
+    for crop in ['딸기', '파프리카']:
+        ok_, bad_ = ANOM(crop, 20.0, 70.0, 450.0), ANOM(crop, 3.0, 99.0, 3000.0)
+        check(13, f'detect_anomaly: {crop} 진단 지원 (정상 {ok_.get("anomaly_score")} > 이상 {bad_.get("anomaly_score")})',
+              'error' not in ok_ and 'error' not in bad_ and bad_['is_anomaly'] and ok_['anomaly_score'] > bad_['anomaly_score'])
     # 여러 항목이 동시에 틀리면 모두 알려 줌
     r = PRED('오이', 99, -1, 100)
     check(14, '여러 입력이 동시에 범위 밖이면 오류 문장에 모두 표시',
