@@ -25,11 +25,11 @@ with right:
 html('<div class="section" style="padding-top:40px"><div class="kicker">Crops</div>',
      '<h2 class="sec-title">어떤 작물을 키우세요?</h2>',
      '<p class="sec-text">오이·토마토는 <b>내일 온실 온도 예측</b>까지, 딸기·파프리카는 '
-     '<b>농촌진흥청 매뉴얼 상담</b>을 해 드려요.</p></div>')
+     '<b>습도·CO2 진단과 농촌진흥청 매뉴얼 상담</b>을 해 드려요.</p></div>')
 for col, crop in zip(st.columns(5, gap='small'), CROPS + MANUAL_ONLY):
     with col:
         can_predict = crop in CROPS
-        tag = '<span class="cc-tag on">온도 예측 + 상담</span>' if can_predict else '<span class="cc-tag off">매뉴얼 상담</span>'
+        tag = '<span class="cc-tag on">온도 예측 + 상담</span>' if can_predict else '<span class="cc-tag off">진단 + 매뉴얼 상담</span>'
         html(f'<div class="crop-card"><img src="{crop_photo(crop)}" alt="{crop}">',
              f'<div class="cc-body"><div class="cc-name">{crop}</div>{tag}</div></div>')
         if can_predict:
